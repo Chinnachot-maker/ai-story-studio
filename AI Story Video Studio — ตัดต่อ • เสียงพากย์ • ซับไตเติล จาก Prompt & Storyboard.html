@@ -1,0 +1,2533 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Story Video Studio — ตัดต่อ • เสียงพากย์ • ซับไตเติล จาก Prompt &amp; Storyboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #090d14;
+      --bg-panel: #111824;
+      --bg-elevated: #182233;
+      --border: #223047;
+      --accent-teal: #2dd4bf;
+      --accent-amber: #f59e0b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: 'Noto Sans Thai', 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    @media (max-width: 1023px) {
+      .tab-panel { overflow-y: visible !important; max-height: none !important; }
+      #timelineScroll { touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', 'Noto Sans Thai', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0c121c; }
+    ::-webkit-scrollbar-thumb { background: #26354d; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #364b6e; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e2a3f;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      border: 2px solid #090d14;
+      cursor: pointer;
+    }
+    input[type="range"].amber::-webkit-slider-thumb { background: #f59e0b; }
+
+    .toast-enter { animation: toastSlide 0.25s ease-out forwards; }
+    @keyframes toastSlide {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .preview-aspect { aspect-ratio: 9 / 16; }
+    .recording-pulse { animation: recPulse 1s infinite; }
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER -->
+  <header class="h-14 border-b border-[#223047] bg-[#0d1420]/95 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500/25 to-amber-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
+        <i data-lucide="clapperboard" class="w-4 h-4 text-teal-300"></i>
+      </div>
+      <div class="min-w-0 leading-tight">
+        <div class="flex items-center gap-1.5">
+          <span class="text-sm font-semibold tracking-tight text-slate-100 truncate">AI Story Studio</span>
+          <span class="hidden md:inline-block px-1.5 py-0.5 rounded text-[9px] font-medium bg-teal-500/15 border border-teal-400/30 text-teal-300">Universal</span>
+        </div>
+        <div id="headerProjectName" class="text-[11px] text-slate-400 truncate max-w-[180px] sm:max-w-[260px]">โปรเจกต์ใหม่ • 1080×1920 @ 30fps</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="btnLoadPreset" title="สร้างโปรเจกต์ใหม่ / เลือกเทมเพลต" class="px-2.5 py-1.5 rounded-lg bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span class="hidden md:inline">เทมเพลต / เริ่มใหม่</span>
+      </button>
+      <button id="btnExportSRT" title="ส่งออกซับไตเติล .SRT" class="px-2.5 py-1.5 rounded-lg bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="captions" class="w-3.5 h-3.5 text-teal-300"></i>
+        <span class="hidden sm:inline">SRT</span>
+      </button>
+      <button id="btnProjectIO" title="บันทึก/เปิดโปรเจกต์ JSON" class="px-2.5 py-1.5 rounded-lg bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="folder-cog" class="w-3.5 h-3.5 text-slate-300"></i>
+        <span class="hidden md:inline">โปรเจกต์</span>
+      </button>
+      <button id="btnOpenExport" class="px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#071314] text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-teal-900/40 transition">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span>ส่งออกวิดีโอ</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row lg:min-h-0 lg:overflow-hidden">
+
+    <!-- LEFT/CENTER: PREVIEW STAGE -->
+    <main class="flex-1 flex flex-col items-center justify-between p-3 sm:p-4 bg-[#090d14] min-w-0 relative">
+      <!-- Top quick toggles -->
+      <div class="w-full max-w-[440px] flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono-num min-w-0">
+          <span id="badgeResolution" class="px-2 py-0.5 rounded bg-[#141d2b] border border-[#24324a] text-teal-300 shrink-0">9:16</span>
+          <span id="badgeSceneLabel" class="truncate max-w-[150px] sm:max-w-[190px]">ฉากที่ 1</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnToggleSafeZone" class="px-2 py-1 rounded-md text-[11px] font-medium border border-[#263650] bg-[#141d2b] text-slate-300 hover:text-white flex items-center gap-1 transition" title="แสดงโซนปลอดภัย TikTok / Reels / Shorts">
+            <i data-lucide="shield-alert" class="w-3 h-3"></i>
+            <span>Safe Zone</span>
+          </button>
+          <button id="btnToggleAmbient" class="px-2 py-1 rounded-md text-[11px] font-medium border border-teal-500/40 bg-teal-500/10 text-teal-300 hover:bg-teal-500/20 flex items-center gap-1 transition" title="เปิด/ปิดเสียงบรรยากาศจำลอง">
+            <i data-lucide="cloud-rain" class="w-3 h-3"></i>
+            <span>บรรยากาศ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 9:16 CANVAS STAGE -->
+      <div class="relative w-full flex items-center justify-center h-[42vh] min-h-[260px] max-h-[420px] lg:flex-1 lg:h-auto lg:min-h-[320px] lg:max-h-[60vh]">
+        <div class="relative h-full preview-aspect max-w-full rounded-xl overflow-hidden border border-[#25354f] shadow-2xl shadow-black/80 bg-black">
+          <canvas id="previewCanvas" width="540" height="960" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <!-- TRANSPORT CONTROLS -->
+      <div class="w-full max-w-[460px] mt-3 bg-[#111824] border border-[#223047] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1">
+          <button id="btnSkipStart" class="w-8 h-8 rounded-lg hover:bg-[#1b273b] text-slate-300 flex items-center justify-center transition" title="ไปจุดเริ่มต้น">
+            <i data-lucide="skip-back" class="w-4 h-4"></i>
+          </button>
+          <button id="btnPlayPause" class="w-9 h-9 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#071314] flex items-center justify-center transition shadow">
+            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+          </button>
+          <button id="btnStop" class="w-8 h-8 rounded-lg hover:bg-[#1b273b] text-slate-300 flex items-center justify-center transition" title="หยุด">
+            <i data-lucide="square" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 font-mono-num text-xs">
+          <span id="timeCurrent" class="text-teal-300 font-semibold">00:00.0</span>
+          <span class="text-slate-600">/</span>
+          <span id="timeTotal" class="text-slate-400">00:30.0</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btnToggleMute" class="w-8 h-8 rounded-lg hover:bg-[#1b273b] text-slate-300 flex items-center justify-center transition" title="ปิด/เปิดเสียง">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+          <select id="selectSpeed" class="bg-[#182233] border border-[#263650] rounded-md text-[11px] text-slate-200 px-1.5 py-1 outline-none">
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT: INSPECTOR PANEL -->
+    <aside class="w-full lg:w-[430px] xl:w-[470px] border-t lg:border-t-0 lg:border-l border-[#223047] bg-[#111824] flex flex-col lg:max-h-[calc(100vh-3.5rem-172px)] shrink-0">
+      <!-- Tabs (4 tabs) -->
+      <div class="grid grid-cols-4 border-b border-[#223047] bg-[#0e1521] shrink-0 sticky top-14 lg:static z-20">
+        <button data-tab="story" class="tab-btn py-3 lg:py-2.5 px-1 text-[11px] font-medium flex items-center justify-center gap-1 border-b-2 border-teal-400 text-teal-300 bg-[#111824] transition">
+          <i data-lucide="book-open" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate">Storyboard</span>
+        </button>
+        <button data-tab="clips" class="tab-btn py-3 lg:py-2.5 px-1 text-[11px] font-medium flex items-center justify-center gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate">ฉาก &amp; สี</span>
+        </button>
+        <button data-tab="voice" class="tab-btn py-3 lg:py-2.5 px-1 text-[11px] font-medium flex items-center justify-center gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="mic" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate">เสียงพากย์</span>
+        </button>
+        <button data-tab="subs" class="tab-btn py-3 lg:py-2.5 px-1 text-[11px] font-medium flex items-center justify-center gap-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="subtitles" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate">ซับไตเติล</span>
+        </button>
+      </div>
+
+      <!-- TAB 0: STORYBOARD & PROMPT IMPORTER -->
+      <div id="panel-story" class="tab-panel flex-1 lg:overflow-y-auto p-3.5 pb-6 lg:pb-3.5 space-y-3.5">
+        <!-- Project Meta -->
+        <div class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">ชื่อเรื่อง / ซีรีส์</label>
+              <input id="inputSeriesTitle" type="text" placeholder="เช่น การ์ตูนสั้นเจ้าส้ม" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-[#263650] text-xs text-slate-100 outline-none focus:border-teal-400" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">ชื่อตอน</label>
+              <input id="inputEpisodeTitle" type="text" placeholder="เช่น ตอนที่ 1" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-[#263650] text-xs text-slate-100 outline-none focus:border-teal-400" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-slate-400 shrink-0">ธีมบรรยากาศฉากจำลอง</span>
+            <select id="selectMoodTheme" class="bg-[#0d1420] border border-[#263650] rounded-md px-2 py-1 text-[11px] text-teal-300 outline-none">
+              <option value="noir">Sci-Fi Noir (มืดอมน้ำเงิน-ส้ม)</option>
+              <option value="warm">Warm Drama / อบอุ่น</option>
+              <option value="cartoon">Bright Cartoon / สดใส</option>
+              <option value="minimal">Minimal Dark / เรียบหรู</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Prompt / Storyboard Auto-Parser -->
+        <div class="p-3 rounded-xl bg-[#162030] border border-teal-500/30 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-teal-200 flex items-center gap-1.5">
+              <i data-lucide="wand-2" class="w-3.5 h-3.5 text-teal-300"></i>
+              <span>วาง Prompt / Storyboard เพื่อสร้างอัตโนมัติ</span>
+            </h3>
+            <button id="btnInsertSamplePrompt" class="text-[10px] text-amber-300 hover:underline">ใส่ตัวอย่าง</button>
+          </div>
+          <textarea id="inputStoryboardRaw" rows="5" placeholder="วางบทหรือ Prompt แต่ละฉากได้เลย รองรับหลายรูปแบบ เช่น:&#10;ฉากที่ 1 (00:00-00:06) — แมวส้มตื่นเช้า&#10;Prompt: Orange tabby cat waking up in sunny room...&#10;เจ้าส้ม: “หิวแล้ววว ข้าวเช้าอยู่ไหน?”&#10;&#10;หรือตาราง Markdown บทพูด | ช่วงเวลา | ตัวละคร | บทพูด |" class="w-full px-2.5 py-2 rounded-lg bg-[#0c131f] border border-[#263650] text-[11px] text-slate-200 outline-none focus:border-teal-400 leading-relaxed resize-y"></textarea>
+          <div class="flex items-center gap-2">
+            <button id="btnParseStoryboard" class="flex-1 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#071314] text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>แยกฉาก + พากย์ + ซับอัตโนมัติ</span>
+            </button>
+            <button id="btnSyncSubsFromVO" title="ซิงค์ซับไตเติลให้ตรงกับคิวเสียงพากย์ทั้งหมด" class="px-2.5 py-2 rounded-lg bg-[#0e1522] hover:bg-[#1a263a] border border-[#283a56] text-[11px] text-slate-200 shrink-0">
+              ซิงค์ซับ
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Character Roster -->
+        <div class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>ตัวละครในเรื่อง (<span id="charCount">0</span>)</span>
+            </span>
+            <button id="btnAddCharacter" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-[10px] font-medium flex items-center gap-1">
+              <i data-lucide="user-plus" class="w-3 h-3"></i> เพิ่มตัวละคร
+            </button>
+          </div>
+          <div id="characterList" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Storyboard Scene Cards (Upload video/image per scene + copy prompt) -->
+        <div class="flex items-center justify-between pt-1">
+          <h3 class="text-xs font-semibold text-slate-200">บอร์ดแต่ละฉาก (<span id="sbSceneCount">0</span>)</h3>
+          <button id="btnAddEmptyScene" class="px-2.5 py-1 rounded-lg bg-[#162030] hover:bg-[#1f2e45] border border-[#273854] text-[11px] text-teal-300 flex items-center gap-1">
+            <i data-lucide="plus" class="w-3 h-3"></i> เพิ่มฉาก
+          </button>
+        </div>
+        <div id="storyboardCardList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- TAB 1: CLIPS & COLOR & CARDS -->
+      <div id="panel-clips" class="tab-panel hidden flex-1 lg:overflow-y-auto p-3.5 pb-6 lg:pb-3.5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-semibold text-slate-200">ลำดับฉาก (Clips)</h3>
+            <p class="text-[11px] text-slate-400">อัปโหลดไฟล์ .mp4/.webm หลายไฟล์พร้อมกันได้</p>
+          </div>
+          <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-300 text-xs font-medium flex items-center gap-1.5 transition shrink-0">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span>เพิ่มคลิป</span>
+            <input id="inputVideoUpload" type="file" accept="video/*" multiple class="hidden" />
+          </label>
+        </div>
+
+        <div id="clipList" class="space-y-2"></div>
+
+        <!-- Selected Clip Color Grading -->
+        <div id="colorGradingBox" class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="palette" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>ปรับสีฉาก: <span id="selectedClipName" class="text-teal-300">ฉากที่ 1</span></span>
+            </div>
+            <button id="btnResetColor" class="text-[11px] text-slate-400 hover:text-teal-300">รีเซ็ต</button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <button data-preset="noir" class="color-preset-btn py-1.5 rounded-md text-[11px] font-medium bg-[#0f1622] border border-teal-400/40 text-teal-300 hover:bg-teal-500/10">Sci-Fi Noir</button>
+            <button data-preset="match5" class="color-preset-btn py-1.5 rounded-md text-[11px] font-medium bg-[#0f1622] border border-[#2a3b57] text-slate-300 hover:bg-[#1b273b]">ดึงมืดอมฟ้า</button>
+            <button data-preset="neutral" class="color-preset-btn py-1.5 rounded-md text-[11px] font-medium bg-[#0f1622] border border-[#2a3b57] text-slate-300 hover:bg-[#1b273b]">ธรรมชาติ</button>
+          </div>
+
+          <div class="space-y-2 text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="w-20 text-slate-400">ความสว่าง</span>
+              <input id="cgBrightness" type="range" min="40" max="140" value="95" class="flex-1" />
+              <span id="cgBrightnessVal" class="w-9 text-right font-mono-num text-slate-300">95%</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 text-slate-400">คอนทราสต์</span>
+              <input id="cgContrast" type="range" min="60" max="150" value="112" class="flex-1" />
+              <span id="cgContrastVal" class="w-9 text-right font-mono-num text-slate-300">112%</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 text-slate-400">ความสดสี</span>
+              <input id="cgSaturation" type="range" min="0" max="160" value="88" class="flex-1" />
+              <span id="cgSaturationVal" class="w-9 text-right font-mono-num text-slate-300">88%</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 text-slate-400">เงาฟ้า-เขียว</span>
+              <input id="cgTealTint" type="range" min="0" max="60" value="22" class="flex-1" />
+              <span id="cgTealTintVal" class="w-9 text-right font-mono-num text-slate-300">22%</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-20 text-slate-400">ความยาวฉาก</span>
+              <input id="cgDuration" type="range" min="1" max="20" step="0.5" value="6" class="flex-1 amber" />
+              <span id="cgDurationVal" class="w-9 text-right font-mono-num text-amber-300">6.0s</span>
+            </div>
+          </div>
+          <button id="btnApplyColorAll" class="w-full py-1.5 rounded-lg bg-[#1e2c42] hover:bg-[#273854] border border-[#2f4363] text-[11px] font-medium text-slate-200 transition">
+            ใช้โทนสีนี้กับทุกฉาก
+          </button>
+        </div>
+
+        <!-- Opening Title Card & End Card -->
+        <div class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-3">
+          <div class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="type" class="w-3.5 h-3.5 text-teal-300"></i>
+            <span>การ์ดเปิดเรื่อง &amp; หน้าจบตอน</span>
+          </div>
+          <div class="space-y-2">
+            <label class="flex items-center justify-between text-[11px] text-slate-300">
+              <span>แสดงป้ายเปิดเรื่อง (Opening Title)</span>
+              <input id="optShowIntro" type="checkbox" checked class="accent-teal-400 w-4 h-4" />
+            </label>
+            <input id="inputIntroText" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-[#263650] text-xs text-slate-100 outline-none focus:border-teal-400" />
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="text-slate-400">แสดงนาน</span>
+              <input id="inputIntroDur" type="number" min="0.5" max="6" step="0.5" value="3" class="w-16 px-2 py-1 rounded bg-[#0d1420] border border-[#263650] text-xs text-slate-100 font-mono-num" />
+              <span class="text-slate-400">วินาที</span>
+            </div>
+          </div>
+          <hr class="border-[#24344d]" />
+          <div class="space-y-2">
+            <label class="flex items-center justify-between text-[11px] text-slate-300">
+              <span>แสดงหน้าจบตอน (End Card)</span>
+              <input id="optShowOutro" type="checkbox" checked class="accent-amber-400 w-4 h-4" />
+            </label>
+            <input id="inputOutroTitle" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-[#263650] text-xs text-slate-100 outline-none focus:border-amber-400" />
+            <input id="inputOutroSub" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-[#263650] text-xs text-slate-200 outline-none focus:border-amber-400" />
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="text-slate-400">ความยาวหน้าจบ</span>
+              <input id="inputOutroDur" type="number" min="0.5" max="5" step="0.5" value="1.5" class="w-16 px-2 py-1 rounded bg-[#0d1420] border border-[#263650] text-xs text-slate-100 font-mono-num" />
+              <span class="text-slate-400">วินาที</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: VOICEOVER -->
+      <div id="panel-voice" class="tab-panel hidden flex-1 lg:overflow-y-auto p-3.5 pb-6 lg:pb-3.5 space-y-3.5">
+        <div class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-teal-300"></i>
+              <span>มิกซ์เสียงบรรยากาศเดิม (Ducking)</span>
+            </span>
+            <span id="ambientVolVal" class="font-mono-num text-teal-300 font-semibold">35%</span>
+          </div>
+          <input id="ambientVol" type="range" min="0" max="100" value="35" class="w-full" />
+          <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <span>แนะนำ ~35% ให้เสียงพากย์เด่นชัด</span>
+            <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+              <input id="optAutoDuck" type="checkbox" checked class="accent-teal-400" />
+              <span>ลดอัตโนมัติตอนพูด</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold text-slate-200">คิวเสียงพากย์ (<span id="voiceCount">0</span>)</h3>
+          <div class="flex items-center gap-1.5">
+            <button id="btnAutoSequenceVO" title="เรียงเวลาต่อกันอัตโนมัติไม่ให้ทับซ้อน" class="px-2 py-1.5 rounded-lg bg-[#162030] hover:bg-[#1f2e45] border border-[#273854] text-[11px] text-amber-300">
+              เรียงคิว
+            </button>
+            <button id="btnAddVoice" class="px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-300 text-xs font-medium flex items-center gap-1 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>เพิ่มคิว</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="voiceList" class="space-y-2.5"></div>
+
+        <div class="p-2.5 rounded-lg bg-[#0d1420] border border-[#223047] text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-amber-300">เอฟเฟกต์เสียง:</strong> ใช้ได้กับทุกเรื่อง เช่น <span class="text-teal-300">เทปเก่า (300–3400Hz)</span>, <span class="text-teal-300">กระซิบ</span>, หรือ <span class="text-teal-300">ก้องในหัว</span> ทั้งตอนอัดเสียงไมค์หรืออัปโหลดไฟล์ .mp3/.wav
+        </div>
+      </div>
+
+      <!-- TAB 3: SUBTITLES -->
+      <div id="panel-subs" class="tab-panel hidden flex-1 lg:overflow-y-auto p-3.5 pb-6 lg:pb-3.5 space-y-3.5">
+        <div class="p-3 rounded-xl bg-[#162030] border border-[#24344d] space-y-2.5">
+          <div class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="type" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>รูปแบบซับไตเติลไทย</span>
+          </div>
+          <div class="space-y-2 text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-slate-400">ระยะเหนือขอบล่าง</span>
+              <input id="subBottomOffset" type="range" min="12" max="42" value="25" class="flex-1" />
+              <span id="subBottomOffsetVal" class="w-9 text-right font-mono-num text-teal-300">25%</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-slate-400">ขนาดตัวอักษร</span>
+              <input id="subFontSize" type="range" min="18" max="40" value="27" class="flex-1" />
+              <span id="subFontSizeVal" class="w-9 text-right font-mono-num text-slate-200">27px</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-24 text-slate-400">ความทึบพื้นหลัง</span>
+              <input id="subBgOpacity" type="range" min="0" max="90" value="65" class="flex-1 amber" />
+              <span id="subBgOpacityVal" class="w-9 text-right font-mono-num text-amber-300">65%</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+              <input id="optSubShowSpeaker" type="checkbox" checked class="accent-teal-400" />
+              <span>แสดงชื่อผู้พูด</span>
+            </label>
+            <label class="cursor-pointer text-[11px] text-teal-300 hover:text-teal-200 flex items-center gap-1">
+              <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+              <span>นำเข้า .SRT</span>
+              <input id="inputImportSRT" type="file" accept=".srt,text/plain" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold text-slate-200">รายการซับไตเติล (<span id="subCount">0</span>)</h3>
+          <div class="flex items-center gap-1.5">
+            <button id="btnSyncSubsBtn2" class="px-2 py-1.5 rounded-lg bg-[#162030] hover:bg-[#1f2e45] border border-[#273854] text-[11px] text-amber-300">ซิงค์จากเสียงพากย์</button>
+            <button id="btnAddSub" class="px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-300 text-xs font-medium flex items-center gap-1 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>เพิ่มซับ</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="subList" class="space-y-2"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- BOTTOM MULTITRACK TIMELINE -->
+  <section class="min-h-[168px] lg:h-[172px] border-t border-[#223047] bg-[#0c121d] flex flex-col shrink-0 pb-2 lg:pb-0">
+    <div class="h-8 px-3 border-b border-[#1c283b] flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+      <div class="flex items-center gap-3">
+        <span class="font-semibold text-slate-200 flex items-center gap-1.5">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-teal-300"></i>
+          ไทม์ไลน์ (Timeline)
+        </span>
+        <span class="hidden sm:inline text-slate-500">คลิกบนแทร็กเพื่อเลื่อนหัวอ่าน หรือแก้ไขบล็อก</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span>ซูม</span>
+        <input id="timelineZoom" type="range" min="18" max="60" value="32" class="w-20" />
+      </div>
+    </div>
+
+    <div class="flex-1 flex lg:min-h-0 overflow-x-auto lg:overflow-hidden">
+      <div class="w-20 sm:w-24 border-r border-[#1c283b] bg-[#0e1522] flex flex-col shrink-0 text-[10px] font-medium text-slate-400">
+        <div class="h-6 border-b border-[#1a2538] flex items-center px-2">เวลา</div>
+        <div class="h-9 border-b border-[#1a2538] flex items-center px-2 gap-1 text-slate-300">
+          <i data-lucide="film" class="w-3 h-3 text-teal-400 shrink-0"></i> วิดีโอ
+        </div>
+        <div class="h-9 border-b border-[#1a2538] flex items-center px-2 gap-1 text-slate-300">
+          <i data-lucide="mic" class="w-3 h-3 text-amber-400 shrink-0"></i> พากย์
+        </div>
+        <div class="flex-1 flex items-center px-2 gap-1 text-slate-300">
+          <i data-lucide="captions" class="w-3 h-3 text-sky-400 shrink-0"></i> ซับไตเติล
+        </div>
+      </div>
+
+      <div id="timelineScroll" class="flex-1 overflow-x-auto overflow-y-hidden relative cursor-pointer">
+        <div id="timelineCanvasWrap" class="relative h-full min-w-full">
+          <div id="tlRuler" class="h-6 border-b border-[#1a2538] relative bg-[#0a0f19]"></div>
+          <div id="tlVideoTrack" class="h-9 border-b border-[#1a2538] relative"></div>
+          <div id="tlVoiceTrack" class="h-9 border-b border-[#1a2538] relative"></div>
+          <div id="tlSubTrack" class="h-9 relative"></div>
+          <div id="tlPlayhead" class="absolute top-0 bottom-0 w-0.5 bg-teal-300 z-20 pointer-events-none" style="left: 0px;">
+            <div class="w-3 h-3 bg-teal-300 rounded-sm rotate-45 -ml-[5px] -mt-1.5 shadow"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TEMPLATE PICKER MODAL -->
+  <div id="templateModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#111824] border border-[#283955] rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-slate-100">สร้างโปรเจกต์ใหม่ / เลือกเทมเพลต</h2>
+        <button id="btnCloseTemplate" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <button data-tpl="blank" class="tpl-choice w-full p-3 rounded-xl bg-[#162030] hover:bg-[#1f2e45] border border-teal-400/40 text-left transition">
+          <div class="font-semibold text-teal-300 flex items-center gap-1.5"><i data-lucide="file-plus-2" class="w-4 h-4"></i> เริ่มเรื่องใหม่เปล่า (Blank Story)</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">ตั้งชื่อเรื่องเอง วาง Prompt / Storyboard และอัปโหลดคลิปได้ทันที</div>
+        </button>
+        <button data-tpl="cartoon" class="tpl-choice w-full p-3 rounded-xl bg-[#162030] hover:bg-[#1f2e45] border border-[#283b57] text-left transition">
+          <div class="font-semibold text-amber-300 flex items-center gap-1.5"><i data-lucide="cat" class="w-4 h-4"></i> ตัวอย่างการ์ตูนสั้น / ดราม่า (เจ้าส้ม)</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">โทนสีสดใส พร้อม Prompt 4 ฉาก ตัวละครแยกเสียง และซับไตเติลไทย</div>
+        </button>
+        <button data-tpl="ep2" class="tpl-choice w-full p-3 rounded-xl bg-[#162030] hover:bg-[#1f2e45] border border-[#283b57] text-left transition">
+          <div class="font-semibold text-slate-100 flex items-center gap-1.5"><i data-lucide="film" class="w-4 h-4"></i> ร้านรับจ้างลบความทรงจำ — ตอนที่ 2</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">โทน Sci-Fi Noir 5 ฉาก พร้อมบทพูดเรย์-มีรา และจังหวะ Cliffhanger</div>
+        </button>
+        <button data-tpl="ep1" class="tpl-choice w-full p-3 rounded-xl bg-[#162030] hover:bg-[#1f2e45] border border-[#283b57] text-left transition">
+          <div class="font-semibold text-slate-100 flex items-center gap-1.5"><i data-lucide="disc-3" class="w-4 h-4"></i> ร้านรับจ้างลบความทรงจำ — ตอนที่ 1</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">มีตัวอย่างฟิลเตอร์เสียงเทปเก่า (300–3400 Hz) ในฉากที่ 5</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div id="exportModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#111824] border border-[#283955] rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-slate-100">ส่งออกวิดีโอพร้อมเสียงพากย์ &amp; ซับ</h2>
+          <p class="text-xs text-slate-400 mt-0.5">เรนเดอร์แนวตั้ง 9:16 รวมฟิลเตอร์สี + การ์ดเปิด/ปิด + เสียงพากย์</p>
+        </div>
+        <button id="btnCloseExport" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1">ความละเอียด</label>
+          <select id="exportRes" class="w-full bg-[#0d1420] border border-[#263650] rounded-lg px-3 py-2 text-slate-100 outline-none">
+            <option value="1080x1920">1080 × 1920 (Full HD 9:16 แนะนำ)</option>
+            <option value="720x1280" selected>720 × 1280 (HD เรนเดอร์ไว)</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1">ชื่อไฟล์</label>
+          <input id="exportFilename" type="text" value="AI_Story_Final.webm" class="w-full bg-[#0d1420] border border-[#263650] rounded-lg px-3 py-2 text-slate-100 outline-none font-mono-num" />
+        </div>
+
+        <div id="exportProgressBox" class="hidden space-y-1.5 pt-1">
+          <div class="flex justify-between text-[11px]">
+            <span id="exportStatusText" class="text-teal-300">กำลังบันทึกวิดีโอ...</span>
+            <span id="exportPercent" class="font-mono-num text-slate-300">0%</span>
+          </div>
+          <div class="h-2 bg-[#1c283b] rounded-full overflow-hidden">
+            <div id="exportProgressBar" class="h-full bg-teal-400 w-0 transition-all"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-slate-400 bg-[#0d1420] border border-[#223047] rounded-lg p-2.5 leading-relaxed">
+        หมายเหตุ: เบราว์เซอร์จะส่งออกเป็นไฟล์ <span class="text-slate-200 font-mono-num">.webm</span> แบบเรียลไทม์ตามความยาวคลิป พร้อมเสียงมิกซ์จริงและฟิลเตอร์
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button id="btnCancelExport" class="px-3.5 py-2 rounded-lg bg-[#1a2538] hover:bg-[#23324b] text-xs font-medium text-slate-200">ยกเลิก</button>
+        <button id="btnStartExport" class="px-4 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#071314] text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>
+          <span>เริ่มเรนเดอร์</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROJECT IO MODAL -->
+  <div id="projectModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#111824] border border-[#283955] rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-slate-100">จัดการโปรเจกต์</h2>
+        <button id="btnCloseProject" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-2.5">
+        <button id="btnDownloadJSON" class="w-full py-2.5 px-3 rounded-xl bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-100 flex items-center justify-between transition">
+          <span class="flex items-center gap-2"><i data-lucide="save" class="w-4 h-4 text-teal-300"></i> บันทึกโปรเจกต์ (.json)</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+        </button>
+        <label class="w-full py-2.5 px-3 rounded-xl bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-100 flex items-center justify-between cursor-pointer transition">
+          <span class="flex items-center gap-2"><i data-lucide="folder-open" class="w-4 h-4 text-amber-400"></i> เปิดโปรเจกต์จากไฟล์ (.json)</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+          <input id="inputImportJSON" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btnLoadEP1Sample" class="w-full py-2.5 px-3 rounded-xl bg-[#162030] hover:bg-[#1e2c42] border border-[#273752] text-xs font-medium text-slate-100 flex items-center justify-between transition">
+          <span class="flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-sky-400"></i> โหลดตัวอย่างตอนที่ 1 (เสียงเทปเก่า)</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastWrap" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & DYNAMIC CHARACTER HELPERS
+    // =========================================================================
+    const PALETTE = ['#2dd4bf', '#fbbf24', '#93c5fd', '#f9a8d4', '#a78bfa', '#4ade80', '#fb923c', '#f87171'];
+    const FX_LABELS = {
+      clean: 'ปกติ',
+      tape: 'เทปเก่า (300–3400Hz)',
+      whisper: 'กระซิบ/เบา',
+      memory: 'ก้องในหัว'
+    };
+
+    function uid(prefix = 'id') {
+      return prefix + '_' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function hexToRgba(hex, a = 0.22) {
+      const h = (hex || '#2dd4bf').replace('#', '');
+      const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      return `rgba(${r},${g},${b},${a})`;
+    }
+
+    function getChar(key) {
+      if (state && state.characters && state.characters[key]) return state.characters[key];
+      const first = state && state.characters ? Object.values(state.characters)[0] : null;
+      return first || { label: 'ผู้บรรยาย', color: '#2dd4bf', pitch: 1.0, rate: 0.96, bg: 'rgba(45,212,191,0.22)' };
+    }
+
+    function ensureCharacterByName(name) {
+      const clean = (name || '').trim();
+      if (!clean) return Object.keys(state.characters)[0] || 'narrator';
+      for (const [k, v] of Object.entries(state.characters)) {
+        if (k === clean || v.label.toLowerCase() === clean.toLowerCase() || v.label.toLowerCase().includes(clean.toLowerCase())) {
+          return k;
+        }
+      }
+      const key = uid('ch');
+      const idx = Object.keys(state.characters).length;
+      const color = PALETTE[idx % PALETTE.length];
+      state.characters[key] = {
+        label: clean,
+        color,
+        pitch: 0.9 + ((idx % 4) * 0.12),
+        rate: 0.95,
+        bg: hexToRgba(color, 0.22)
+      };
+      return key;
+    }
+
+    // =========================================================================
+    // PRESETS (Universal Blank, Cartoon Cat Sample, Memory Repair EP1 & EP2)
+    // =========================================================================
+    function createBlankPreset() {
+      return {
+        seriesTitle: 'เรื่องใหม่ของคุณ',
+        title: 'ตอนที่ 1 — เริ่มต้นเรื่องราว',
+        moodTheme: 'minimal',
+        intro: { enabled: true, text: 'ตอนที่ 1', duration: 2.5 },
+        outro: { enabled: true, title: 'จบตอนที่ 1', subtitle: 'โปรดติดตามตอนต่อไป...', duration: 1.5 },
+        ambientVol: 0.35,
+        autoDuck: true,
+        ambientSimEnabled: false,
+        showSafeZone: false,
+        subStyle: { bottomOffsetPct: 25, fontSize: 27, bgOpacity: 0.65, showSpeaker: true },
+        characters: {
+          narrator: { label: 'ผู้บรรยาย', color: '#2dd4bf', pitch: 1.0, rate: 0.96, bg: 'rgba(45,212,191,0.22)' },
+          char1: { label: 'ตัวละครหลัก', color: '#fbbf24', pitch: 0.95, rate: 0.98, bg: 'rgba(251,191,36,0.22)' },
+          char2: { label: 'ตัวละครรอง', color: '#93c5fd', pitch: 1.15, rate: 0.98, bg: 'rgba(147,197,253,0.22)' }
+        },
+        clips: [
+          {
+            id: uid('c'),
+            name: 'ฉากที่ 1: เปิดเรื่อง',
+            duration: 6.0,
+            prompt: 'วาง Prompt ฉากที่ 1 ที่นี่ หรือกดปุ่มอัปโหลดคลิป/รูป Storyboard',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null,
+            simType: 'generic',
+            color: { brightness: 100, contrast: 105, saturation: 100, tealTint: 0 }
+          },
+          {
+            id: uid('c'),
+            name: 'ฉากที่ 2: ดำเนินเรื่อง',
+            duration: 6.0,
+            prompt: 'วาง Prompt ฉากที่ 2 ที่นี่ หรือกดปุ่มอัปโหลดคลิป/รูป Storyboard',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null,
+            simType: 'generic',
+            color: { brightness: 100, contrast: 105, saturation: 100, tealTint: 0 }
+          }
+        ],
+        voiceovers: [
+          { id: uid('v'), speaker: 'narrator', text: 'วางบทพูดหรือกด “แยกฉาก + พากย์ + ซับอัตโนมัติ” จากแท็บ Storyboard', start: 1.0, duration: 3.2, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 }
+        ],
+        subtitles: [
+          { id: uid('s'), speaker: 'narrator', text: 'วางบทพูดหรือกด “แยกฉาก + พากย์ + ซับอัตโนมัติ” จากแท็บ Storyboard', start: 1.0, end: 4.2 }
+        ]
+      };
+    }
+
+    function createCartoonPreset() {
+      return {
+        seriesTitle: 'การ์ตูนสั้นเจ้าส้ม',
+        title: 'ตอนที่ 1 — ภารกิจทวงปลาทู',
+        moodTheme: 'cartoon',
+        intro: { enabled: true, text: 'การ์ตูนสั้นเจ้าส้ม | EP.01', duration: 2.5 },
+        outro: { enabled: true, title: 'จบตอน • ภารกิจสำเร็จ!', subtitle: 'ติดตามตอนต่อไปของเจ้าส้ม', duration: 1.5 },
+        ambientVol: 0.35,
+        autoDuck: true,
+        ambientSimEnabled: false,
+        showSafeZone: false,
+        subStyle: { bottomOffsetPct: 24, fontSize: 28, bgOpacity: 0.7, showSpeaker: true },
+        characters: {
+          som: { label: 'เจ้าส้ม', color: '#fb923c', pitch: 1.25, rate: 1.05, bg: 'rgba(251,146,60,0.22)' },
+          owner: { label: 'ทาสแมว', color: '#4ade80', pitch: 0.92, rate: 0.98, bg: 'rgba(74,222,128,0.22)' },
+          narrator: { label: 'ผู้บรรยาย', color: '#fde047', pitch: 1.0, rate: 1.0, bg: 'rgba(253,224,71,0.22)' }
+        },
+        clips: [
+          {
+            id: uid('c'), name: 'ฉากที่ 1: เช้าอันหิวโหย', duration: 5.5,
+            prompt: 'Vertical 9:16 cute 3D Pixar-style animation, chubby orange tabby cat sitting beside an empty food bowl in a bright sunny Thai kitchen, dramatic sad puppy eyes.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+            color: { brightness: 102, contrast: 106, saturation: 112, tealTint: 0 }
+          },
+          {
+            id: uid('c'), name: 'ฉากที่ 2: สายตาอ้อนวอน', duration: 5.5,
+            prompt: 'Close-up of the chubby orange cat tapping the sleepy human owner arm repeatedly with a fluffy paw.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+            color: { brightness: 100, contrast: 106, saturation: 110, tealTint: 0 }
+          },
+          {
+            id: uid('c'), name: 'ฉากที่ 3: ปลาทูมาแล้ว!', duration: 5.5,
+            prompt: 'Owner laughing and placing a steaming plate of grilled mackerel near the happy bouncing orange cat.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+            color: { brightness: 104, contrast: 108, saturation: 115, tealTint: 0 }
+          }
+        ],
+        voiceovers: [
+          { id: uid('v'), speaker: 'narrator', text: 'หกโมงเช้า… ชามข้าวว่างเปล่าเป็นวันที่ร้อยแล้ว', start: 0.8, duration: 2.8, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'som', text: 'มนุษย์! ตื่นมาเทข้าวให้ท่านเดี๋ยวนี้!', start: 6.2, duration: 2.4, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'owner', text: 'โอเค ๆ ยอมแล้วครับ ปลาทูมาแล้ว!', start: 11.8, duration: 2.5, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 }
+        ],
+        subtitles: [
+          { id: uid('s'), speaker: 'narrator', text: 'หกโมงเช้า… ชามข้าวว่างเปล่าเป็นวันที่ร้อยแล้ว', start: 0.8, end: 3.6 },
+          { id: uid('s'), speaker: 'som', text: 'มนุษย์! ตื่นมาเทข้าวให้ท่านเดี๋ยวนี้!', start: 6.2, end: 8.6 },
+          { id: uid('s'), speaker: 'owner', text: 'โอเค ๆ ยอมแล้วครับ ปลาทูมาแล้ว!', start: 11.8, end: 14.3 }
+        ]
+      };
+    }
+
+    function createEP2Preset() {
+      return {
+        seriesTitle: 'ร้านรับจ้างลบความทรงจำ',
+        title: 'ตอนที่ 2 — ผู้หญิงที่ไม่มีอยู่',
+        moodTheme: 'noir',
+        intro: { enabled: true, text: 'NEO-BANGKOK, 2091 | 02:13 น.', duration: 3.0 },
+        outro: { enabled: true, title: 'ตอนที่ 2 — ผู้หญิงที่ไม่มีอยู่', subtitle: 'ครบ 17 ปีพอดี • โปรดติดตามตอนต่อไป', duration: 1.5 },
+        ambientVol: 0.35,
+        autoDuck: true,
+        ambientSimEnabled: true,
+        showSafeZone: false,
+        subStyle: { bottomOffsetPct: 25, fontSize: 27, bgOpacity: 0.65, showSpeaker: true },
+        characters: {
+          ray: { label: 'เรย์ (Ray)', color: '#2dd4bf', pitch: 0.85, rate: 0.94, bg: 'rgba(20,184,166,0.22)' },
+          mira: { label: 'มีรา (Mira)', color: '#93c5fd', pitch: 1.25, rate: 0.92, bg: 'rgba(59,130,246,0.22)' },
+          tape: { label: 'แม่ (เทปเก่า)', color: '#fbbf24', pitch: 1.05, rate: 0.9, bg: 'rgba(245,158,11,0.22)' }
+        },
+        clips: [
+          {
+            id: uid('c'), name: 'ฉาก 1: ค้นหา MIRA', duration: 6.0,
+            prompt: 'Vertical 9:16 photorealistic sci-fi noir, Ray typing at dusty retro CRT scanner reading NAME: MIRA, AGE: 10, STATUS: NO RECORD FOUND.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'crt_mira',
+            simLines: ['NAME: MIRA', 'AGE: 10', 'STATUS: NO RECORD FOUND'],
+            color: { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 }
+          },
+          {
+            id: uid('c'), name: 'ฉาก 2: LIN — NO RECORD', duration: 6.0,
+            prompt: 'Medium two-shot: Ray seated left, Mira standing right in dark navy rain jacket. CRT displays LIN — NO RECORD.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'crt_lin',
+            simLines: ['LIN — NO RECORD', 'ID / DNA: NONE'],
+            color: { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 }
+          },
+          {
+            id: uid('c'), name: 'ฉาก 3: “ในหัวคุณ”', duration: 6.0,
+            prompt: 'Tight medium two-shot across warm amber desk lamp. Mira holds Ray gaze calmly without blinking.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'two_shot',
+            simLines: ['DESK LAMP • RAIN OUTSIDE'],
+            color: { brightness: 92, contrast: 115, saturation: 84, tealTint: 26 }
+          },
+          {
+            id: uid('c'), name: 'ฉาก 4: สแกนสมองตัวเอง', duration: 6.0,
+            prompt: 'Ray seated in vintage scanner chair, soft white-teal light beam glides across his temples.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'scan',
+            simLines: ['NEURAL SCAN IN PROGRESS...'],
+            color: { brightness: 94, contrast: 114, saturation: 85, tealTint: 28 }
+          },
+          {
+            id: uid('c'), name: 'ฉาก 5: 17 ปีพอดี', duration: 6.0,
+            prompt: 'CRT screen reads MEMORY CAPACITY: 82%, DELETED BY USER: 18%, DATE: 08 OCT 2074. Rack focus to stunned Ray.',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'crt_cliff',
+            simLines: ['MEMORY CAPACITY: 82%', 'DELETED BY USER: 18%', 'DATE: 08 OCT 2074'],
+            color: { brightness: 86, contrast: 118, saturation: 80, tealTint: 30 }
+          }
+        ],
+        voiceovers: [
+          { id: uid('v'), speaker: 'ray', text: 'แม่เธอชื่ออะไร?', start: 6.5, duration: 1.5, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'mira', text: 'ลิน', start: 8.3, duration: 0.9, volume: 1.0, fx: 'whisper', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'mira', text: 'คุณชอบกาแฟไม่ใส่น้ำตาล… แม่เล่าให้ฟัง', start: 12.3, duration: 2.1, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'ray', text: 'แม่เธออยู่ที่ไหน?', start: 14.7, duration: 1.4, volume: 1.0, fx: 'whisper', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'mira', text: 'ในหัวคุณ', start: 16.4, duration: 1.2, volume: 1.0, fx: 'memory', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'ray', text: 'แปดตุลาคม สองพันเจ็ดสิบสี่… วันนี้ครบสิบเจ็ดปีพอดี', start: 25.4, duration: 3.8, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 }
+        ],
+        subtitles: [
+          { id: uid('s'), speaker: 'ray', text: 'แม่เธอชื่ออะไร?', start: 6.5, end: 8.0 },
+          { id: uid('s'), speaker: 'mira', text: 'ลิน', start: 8.3, end: 9.2 },
+          { id: uid('s'), speaker: 'mira', text: 'คุณชอบกาแฟไม่ใส่น้ำตาล… แม่เล่าให้ฟัง', start: 12.3, end: 14.3 },
+          { id: uid('s'), speaker: 'ray', text: 'แม่เธออยู่ที่ไหน?', start: 14.6, end: 16.0 },
+          { id: uid('s'), speaker: 'mira', text: 'ในหัวคุณ', start: 16.3, end: 17.6 },
+          { id: uid('s'), speaker: 'ray', text: '8 ตุลาคม 2074… วันนี้ครบ 17 ปีพอดี', start: 25.4, end: 29.4 }
+        ]
+      };
+    }
+
+    function createEP1Preset() {
+      return {
+        seriesTitle: 'ร้านรับจ้างลบความทรงจำ',
+        title: 'ตอนที่ 1 — เทปเสียงที่ถูกทิ้งไว้',
+        moodTheme: 'noir',
+        intro: { enabled: true, text: 'NEO-BANGKOK, 2091 | 02:13 น.', duration: 3.0 },
+        outro: { enabled: true, title: 'ร้านรับจ้างลบความทรงจำ', subtitle: 'ตอนที่ 1 • โปรดติดตามตอนที่ 2', duration: 1.5 },
+        ambientVol: 0.35,
+        autoDuck: true,
+        ambientSimEnabled: true,
+        showSafeZone: false,
+        subStyle: { bottomOffsetPct: 25, fontSize: 27, bgOpacity: 0.65, showSpeaker: true },
+        characters: {
+          client: { label: 'ลูกค้าหญิง', color: '#f9a8d4', pitch: 1.08, rate: 0.98, bg: 'rgba(236,72,153,0.22)' },
+          ray: { label: 'เรย์ (Ray)', color: '#2dd4bf', pitch: 0.85, rate: 0.94, bg: 'rgba(20,184,166,0.22)' },
+          mira: { label: 'มีรา (Mira)', color: '#93c5fd', pitch: 1.25, rate: 0.92, bg: 'rgba(59,130,246,0.22)' },
+          tape: { label: 'แม่ (เทปเก่า)', color: '#fbbf24', pitch: 1.05, rate: 0.9, bg: 'rgba(245,158,11,0.22)' }
+        },
+        clips: [
+          { id: uid('c'), name: 'ฉาก 1: เปิดร้านกลางฝน', duration: 6.0, prompt: 'Rainy Neo-Bangkok shop exterior at night, warm amber banker lamp visible through glass.', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'two_shot', simLines: ['NEO-BANGKOK • 02:13'], color: { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 } },
+          { id: uid('c'), name: 'ฉาก 2: เปิดประตูรับเด็กหญิง', duration: 6.0, prompt: 'Ray opens the wooden shop door to a quiet girl standing outside the glass.', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'two_shot', simLines: ['DOOR OPENS'], color: { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 } },
+          { id: uid('c'), name: 'ฉาก 3: บทสนทนาในร้าน', duration: 6.0, prompt: 'Quiet dialogue inside dry repair shop, rain falling outside.', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'two_shot', simLines: ['INTERIOR DRY • RAIN OUTSIDE'], color: { brightness: 92, contrast: 114, saturation: 86, tealTint: 24 } },
+          { id: uid('c'), name: 'ฉาก 4: เครื่องเล่นเทปคาสเซ็ต', duration: 6.0, prompt: 'Close-up of retro reel-to-reel cassette deck turning slowly.', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'scan', simLines: ['CASSETTE DECK READY'], color: { brightness: 94, contrast: 112, saturation: 88, tealTint: 22 } },
+          { id: uid('c'), name: 'ฉาก 5: เสียงแม่จากเทป (ปรับสี)', duration: 5.5, prompt: 'Moody blue-teal graded shot as mother voice plays through cassette speaker.', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'crt_cliff', simLines: ['TAPE PLAYBACK', '300–3400 Hz FILTER'], color: { brightness: 82, contrast: 118, saturation: 78, tealTint: 32 } }
+        ],
+        voiceovers: [
+          { id: uid('v'), speaker: 'client', text: 'ช่วยลบความทรงจำทั้งหมดเกี่ยวกับเขาให้หน่อยค่ะ', start: 1.5, duration: 3.0, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'ray', text: 'แน่ใจนะว่าไม่อยากเก็บไว้แม้แต่วินาทีเดียว', start: 7.0, duration: 2.8, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'mira', text: 'หนูเอาเทปของแม่มาคืนค่ะ', start: 13.0, duration: 2.2, volume: 1.0, fx: 'whisper', audioUrl: null, audioBuffer: null, trimStart: 0 },
+          { id: uid('v'), speaker: 'tape', text: 'เรย์… อย่าลืมนะว่าเธอเป็นคนเลือกที่จะลืมเอง', start: 24.4, duration: 3.8, volume: 1.0, fx: 'tape', audioUrl: null, audioBuffer: null, trimStart: 0 }
+        ],
+        subtitles: [
+          { id: uid('s'), speaker: 'client', text: 'ช่วยลบความทรงจำทั้งหมดเกี่ยวกับเขาให้หน่อยค่ะ', start: 1.5, end: 4.5 },
+          { id: uid('s'), speaker: 'ray', text: 'แน่ใจนะว่าไม่อยากเก็บไว้แม้แต่วินาทีเดียว', start: 7.0, end: 9.8 },
+          { id: uid('s'), speaker: 'mira', text: 'หนูเอาเทปของแม่มาคืนค่ะ', start: 13.0, end: 15.2 },
+          { id: uid('s'), speaker: 'tape', text: 'เรย์… อย่าลืมนะว่าเธอเป็นคนเลือกที่จะลืมเอง', start: 24.4, end: 28.4 }
+        ]
+      };
+    }
+
+    // Default to universal Storyboard mode with Cartoon sample so user immediately sees it works for OTHER stories!
+    let state = createCartoonPreset();
+    let selectedClipId = state.clips[0].id;
+    let currentTime = 0;
+    let isPlaying = false;
+    let isMuted = false;
+    let playbackSpeed = 1;
+    let lastFrameTs = null;
+    let rafId = null;
+    let triggeredVoiceIds = new Set();
+    let isExporting = false;
+
+    // Audio Engine
+    let audioCtx = null;
+    let masterGain = null;
+    let ambientGainNode = null;
+    let rainSource = null;
+    let activeAudioSources = [];
+    let exportDest = null;
+
+    // Recording
+    let activeRecVoiceId = null;
+    let mediaRecorderRec = null;
+    let recChunks = [];
+
+    const RAIN_DROPS = Array.from({ length: 65 }, (_, i) => ({
+      x: (i * 137.5) % 100,
+      y: (i * 53.1) % 100,
+      speed: 32 + (i % 5) * 11,
+      len: 14 + (i % 4) * 8,
+      alpha: 0.12 + (i % 3) * 0.08
+    }));
+
+    // =========================================================================
+    // SMART PROMPT / STORYBOARD PARSER (Universal for ANY story!)
+    // =========================================================================
+    function parseTimeRange(str) {
+      const m = str.match(/(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–—~to]+\s*(\d{1,2}):(\d{2}(?:\.\d+)?)/i);
+      if (!m) return null;
+      return {
+        start: (+m[1]) * 60 + parseFloat(m[2]),
+        end: (+m[3]) * 60 + parseFloat(m[4])
+      };
+    }
+
+    function estimateThaiDuration(text) {
+      const len = (text || '').replace(/\s+/g, '').length;
+      return Math.max(1.2, Math.min(5.5, Number((len * 0.11 + 0.6).toFixed(1))));
+    }
+
+    function parseStoryboardText(raw) {
+      const text = (raw || '').replace(/\r/g, '').trim();
+      if (!text) {
+        showToast('กรุณาวางข้อความ Prompt หรือ Storyboard ก่อน', 'warn');
+        return;
+      }
+
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const newClips = [];
+      const newVOs = [];
+      const newSubs = [];
+      let cursor = 0;
+
+      const isMarkdownTable = lines.some(l => l.startsWith('|') && l.endsWith('|') && l.includes('---'));
+      if (isMarkdownTable) {
+        for (const line of lines) {
+          if (!line.startsWith('|') || line.includes('---')) continue;
+          const cols = line.split('|').slice(1, -1).map(c => c.trim());
+          if (cols.length < 2) continue;
+          if (/ช่วงเวลา|เวลา|ตัวละคร|scene|time/i.test(cols[0]) && /ตัวละคร|บทพูด|speaker/i.test(cols[1])) continue;
+
+          const tr = parseTimeRange(cols[0]);
+          const speakerName = (cols[1] || 'ผู้บรรยาย').replace(/[*_]/g, '');
+          const rawLine = (cols[2] || '').replace(/^[“"']+|[”"']+$/g, '').trim();
+          const note = (cols[3] || '').trim();
+          if (!rawLine || /^\(.*\)$/.test(rawLine) || rawLine === '—') continue;
+
+          const start = tr ? tr.start : cursor;
+          const dur = tr ? Math.max(0.8, Number((tr.end - tr.start).toFixed(1))) : estimateThaiDuration(rawLine);
+          const spKey = ensureCharacterByName(speakerName);
+          const fx = /เทป|บันทึก|tape/i.test(speakerName + ' ' + note) ? 'tape' : (/กระซิบ|เบา/i.test(note) ? 'whisper' : 'clean');
+
+          newVOs.push({ id: uid('v'), speaker: spKey, text: rawLine, start: Number(start.toFixed(1)), duration: dur, volume: 1.0, fx, audioUrl: null, audioBuffer: null, trimStart: 0 });
+          newSubs.push({ id: uid('s'), speaker: spKey, text: rawLine, start: Number(start.toFixed(1)), end: Number((start + dur).toFixed(1)) });
+          cursor = Math.max(cursor, start + dur + 0.3);
+        }
+
+        if (newVOs.length) {
+          state.voiceovers = newVOs;
+          state.subtitles = newSubs;
+          // Ensure clips cover full duration
+          const totalNeeded = Math.max(cursor, getClipsDuration());
+          if (state.clips.length === 0) {
+            state.clips = [{
+              id: uid('c'), name: 'ฉากที่ 1', duration: Number(totalNeeded.toFixed(1)),
+              prompt: 'อัปโหลดคลิปหรือวาง Prompt สำหรับฉากนี้',
+              videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+              color: { brightness: 100, contrast: 105, saturation: 100, tealTint: 0 }
+            }];
+          }
+          refreshAll();
+          showToast(`นำเข้าบทพูดและซับ ${newVOs.length} รายการจากตารางแล้ว`);
+          return;
+        }
+      }
+
+      // Freeform Scene + Prompt + Dialogue parser
+      let activeClip = null;
+      let sceneCursor = 0;
+
+      for (const line of lines) {
+        const sceneMatch = line.match(/^(?:#+\s*)?(?:ฉากที่|ฉาก|Scene)\s*(\d+)\s*(?:\(([^)]+)\))?\s*(?:[-–—:]\s*(.*))?$/i);
+        if (sceneMatch) {
+          const num = sceneMatch[1];
+          const paren = sceneMatch[2] || '';
+          const titlePart = (sceneMatch[3] || '').replace(/[*_]/g, '').trim();
+          const tr = parseTimeRange(paren);
+          const dur = tr ? Math.max(2, Number((tr.end - tr.start).toFixed(1))) : 6.0;
+          const start = tr ? tr.start : sceneCursor;
+          activeClip = {
+            id: uid('c'),
+            name: `ฉากที่ ${num}${titlePart ? ': ' + titlePart : ''}`,
+            duration: dur,
+            startOffset: start,
+            prompt: '',
+            videoUrl: null, videoEl: null, imageUrl: null, imageEl: null,
+            simType: 'generic',
+            color: state.moodTheme === 'noir'
+              ? { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 }
+              : { brightness: 100, contrast: 106, saturation: 105, tealTint: 0 }
+          };
+          newClips.push(activeClip);
+          sceneCursor = start + dur;
+          continue;
+        }
+
+        const promptMatch = line.match(/^(?:Prompt|ภาพ|วิดีโอ|Visual|Image|Video)\s*[:：]\s*(.+)$/i);
+        if (promptMatch) {
+          if (!activeClip) {
+            activeClip = {
+              id: uid('c'), name: `ฉากที่ ${newClips.length + 1}`, duration: 6.0, startOffset: sceneCursor,
+              prompt: '', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+              color: { brightness: 100, contrast: 106, saturation: 105, tealTint: 0 }
+            };
+            newClips.push(activeClip);
+            sceneCursor += 6.0;
+          }
+          activeClip.prompt = (activeClip.prompt ? activeClip.prompt + '\n' : '') + promptMatch[1].trim();
+          continue;
+        }
+
+        const dialMatch = line.match(/^([^:：|]{1,24})\s*[:：]\s*[“"']?(.+?)[”"']?$/);
+        if (dialMatch) {
+          const speakerName = dialMatch[1].replace(/[*_•\-]/g, '').trim();
+          const spoken = dialMatch[2].replace(/^[“"']+|[”"']+$/g, '').trim();
+          if (speakerName && spoken) {
+            const spKey = ensureCharacterByName(speakerName);
+            const dur = estimateThaiDuration(spoken);
+            const baseStart = activeClip
+              ? Math.max(activeClip.startOffset + 0.4, (newVOs.filter(v => v._clipId === activeClip.id).slice(-1)[0]?.endEst || activeClip.startOffset + 0.4))
+              : cursor;
+            const fx = /เทป|บันทึก|tape/i.test(speakerName) ? 'tape' : 'clean';
+            newVOs.push({
+              id: uid('v'), _clipId: activeClip?.id, speaker: spKey, text: spoken,
+              start: Number(baseStart.toFixed(1)), duration: dur, endEst: baseStart + dur + 0.3,
+              volume: 1.0, fx, audioUrl: null, audioBuffer: null, trimStart: 0
+            });
+            newSubs.push({ id: uid('s'), speaker: spKey, text: spoken, start: Number(baseStart.toFixed(1)), end: Number((baseStart + dur).toFixed(1)) });
+            cursor = Math.max(cursor, baseStart + dur + 0.3);
+            continue;
+          }
+        }
+
+        // Plain line fallback: attach to active clip prompt
+        if (activeClip) {
+          activeClip.prompt = (activeClip.prompt ? activeClip.prompt + '\n' : '') + line;
+        } else {
+          // Create a new scene from bare prompt line
+          newClips.push({
+            id: uid('c'), name: `ฉากที่ ${newClips.length + 1}`, duration: 6.0, startOffset: sceneCursor,
+            prompt: line, videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+            color: { brightness: 100, contrast: 106, saturation: 105, tealTint: 0 }
+          });
+          sceneCursor += 6.0;
+        }
+      }
+
+      if (newClips.length) {
+        state.clips = newClips.map(({ startOffset, ...rest }) => rest);
+        selectedClipId = state.clips[0].id;
+      }
+      if (newVOs.length) {
+        state.voiceovers = newVOs.map(({ _clipId, endEst, ...rest }) => rest);
+        state.subtitles = newSubs;
+      }
+      currentTime = 0;
+      refreshAll();
+      showToast(`สร้าง ${state.clips.length} ฉาก, ${newVOs.length} คิวเสียงพากย์ และ ${newSubs.length} ซับไตเติลแล้ว!`);
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function fmtTime(sec) {
+      sec = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const d = Math.floor((sec - Math.floor(sec)) * 10);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+    }
+
+    function fmtSRTTime(sec) {
+      sec = Math.max(0, Number(sec) || 0);
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      const ms = Math.floor((sec - Math.floor(sec)) * 1000);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+    }
+
+    function parseSRTTime(str) {
+      const m = str.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);
+      if (!m) return 0;
+      return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000;
+    }
+
+    function getClipsDuration() {
+      return state.clips.reduce((acc, c) => acc + (Number(c.duration) || 0), 0);
+    }
+
+    function getTotalDuration() {
+      const clipsDur = getClipsDuration();
+      const outroDur = state.outro.enabled ? (Number(state.outro.duration) || 0) : 0;
+      return Math.max(1, clipsDur + outroDur);
+    }
+
+    function getClipAtTime(t) {
+      let acc = 0;
+      for (let i = 0; i < state.clips.length; i++) {
+        const c = state.clips[i];
+        const d = Number(c.duration) || 0;
+        if (t >= acc && t < acc + d) {
+          return { clip: c, index: i, localTime: t - acc, start: acc };
+        }
+        acc += d;
+      }
+      return null;
+    }
+
+    function getClipStart(id) {
+      let acc = 0;
+      for (const c of state.clips) {
+        if (c.id === id) return acc;
+        acc += Number(c.duration) || 0;
+      }
+      return 0;
+    }
+
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'border-teal-400/40 bg-[#101c2b]/95 text-teal-200',
+        warn: 'border-amber-400/40 bg-[#211a10]/95 text-amber-200',
+        err: 'border-rose-400/40 bg-[#231217]/95 text-rose-200'
+      };
+      el.className = `toast-enter px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = isMuted ? 0 : 1;
+        masterGain.connect(audioCtx.destination);
+        ambientGainNode = audioCtx.createGain();
+        ambientGainNode.gain.value = state.ambientVol * 0.3;
+        ambientGainNode.connect(masterGain);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function startAmbientRain() {
+      const ctx = ensureAudioContext();
+      if (!ctx || !state.ambientSimEnabled || rainSource) return;
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        data[i] = (b0 + b1 + b2 + white * 0.08) * 0.55;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1850;
+      src.connect(filter);
+      filter.connect(ambientGainNode);
+      src.start();
+      rainSource = src;
+    }
+
+    function stopAmbientRain() {
+      if (rainSource) {
+        try { rainSource.stop(); } catch (e) {}
+        rainSource.disconnect();
+        rainSource = null;
+      }
+    }
+
+    function stopAllActiveVO() {
+      activeAudioSources.forEach(s => { try { s.stop(); } catch (e) {} });
+      activeAudioSources = [];
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    function buildFXChain(ctx, inputNode, fxType, outputGainNode) {
+      if (fxType === 'tape') {
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass'; hp.frequency.value = 300; hp.Q.value = 0.8;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.9;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -20; comp.ratio.value = 4;
+        inputNode.connect(hp); hp.connect(lp); lp.connect(comp); comp.connect(outputGainNode);
+      } else if (fxType === 'whisper') {
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass'; hp.frequency.value = 420;
+        const g = ctx.createGain(); g.gain.value = 0.72;
+        inputNode.connect(hp); hp.connect(g); g.connect(outputGainNode);
+      } else if (fxType === 'memory') {
+        const dry = ctx.createGain(); dry.gain.value = 0.85;
+        const wet = ctx.createGain(); wet.gain.value = 0.35;
+        const delay = ctx.createDelay(); delay.delayTime.value = 0.24;
+        const fb = ctx.createGain(); fb.gain.value = 0.38;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2100;
+        inputNode.connect(dry); dry.connect(outputGainNode);
+        inputNode.connect(delay); delay.connect(lp); lp.connect(wet); wet.connect(outputGainNode);
+        lp.connect(fb); fb.connect(delay);
+      } else {
+        inputNode.connect(outputGainNode);
+      }
+    }
+
+    function playVoiceCue(vo, offsetSec = 0) {
+      if (isMuted) return;
+      const ctx = ensureAudioContext();
+      if (vo.audioBuffer && ctx) {
+        const src = ctx.createBufferSource();
+        src.buffer = vo.audioBuffer;
+        src.playbackRate.value = playbackSpeed;
+        const g = ctx.createGain();
+        g.gain.value = Number(vo.volume) || 1.0;
+        buildFXChain(ctx, src, vo.fx, g);
+        g.connect(masterGain);
+        if (exportDest) g.connect(exportDest);
+        const startAt = Math.max(0, (Number(vo.trimStart) || 0) + offsetSec);
+        if (startAt < vo.audioBuffer.duration) {
+          src.start(0, startAt, Math.max(0.05, Number(vo.duration) - offsetSec));
+          activeAudioSources.push(src);
+        }
+      } else if (window.speechSynthesis && !isExporting && vo.text && vo.text.trim()) {
+        try {
+          const u = new SpeechSynthesisUtterance(vo.text);
+          u.lang = 'th-TH';
+          const ch = getChar(vo.speaker);
+          u.pitch = ch.pitch || 1;
+          u.rate = (ch.rate || 0.96) * playbackSpeed;
+          u.volume = Math.min(1, Number(vo.volume) || 1) * (vo.fx === 'whisper' ? 0.65 : 1);
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    }
+
+    function isAnyVoiceActive(t) {
+      return state.voiceovers.some(v => t >= v.start && t <= (v.start + Number(v.duration)));
+    }
+
+    // =========================================================================
+    // CANVAS RENDERING (Real Video | Storyboard Image Ken Burns | Mood Sim)
+    // =========================================================================
+    const previewCanvas = document.getElementById('previewCanvas');
+    const previewCtx = previewCanvas.getContext('2d');
+
+    function wrapThaiText(ctx, text, maxWidth) {
+      if (!text) return [];
+      const rawLines = text.split('\n');
+      const out = [];
+      for (const line of rawLines) {
+        if (ctx.measureText(line).width <= maxWidth) { out.push(line); continue; }
+        const words = line.split(' ');
+        if (words.length > 1) {
+          let cur = '';
+          for (const w of words) {
+            const test = cur ? cur + ' ' + w : w;
+            if (ctx.measureText(test).width > maxWidth && cur) { out.push(cur); cur = w; }
+            else cur = test;
+          }
+          if (cur) out.push(cur);
+        } else {
+          let cur = '';
+          for (const ch of Array.from(line)) {
+            if (ctx.measureText(cur + ch).width > maxWidth && cur) { out.push(cur); cur = ch; }
+            else cur += ch;
+          }
+          if (cur) out.push(cur);
+        }
+      }
+      return out;
+    }
+
+    function drawGenericStoryboardCanvas(ctx, w, h, clip, localTime, globalTime) {
+      const mood = state.moodTheme || 'minimal';
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      if (mood === 'cartoon') {
+        bg.addColorStop(0, '#1e3a5f');
+        bg.addColorStop(0.55, '#3b2d54');
+        bg.addColorStop(1, '#1c192b');
+      } else if (mood === 'warm') {
+        bg.addColorStop(0, '#2a1a12');
+        bg.addColorStop(0.55, '#1d1410');
+        bg.addColorStop(1, '#0c0907');
+      } else if (mood === 'noir') {
+        bg.addColorStop(0, '#07111c');
+        bg.addColorStop(0.55, '#0b1c26');
+        bg.addColorStop(1, '#05090f');
+      } else {
+        bg.addColorStop(0, '#111827');
+        bg.addColorStop(1, '#070a10');
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Ambient glow
+      const glowColor = mood === 'cartoon' ? 'rgba(251,146,60,0.28)' : (mood === 'warm' ? 'rgba(245,158,11,0.24)' : 'rgba(45,212,191,0.16)');
+      const rad = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.42, w * 0.72);
+      rad.addColorStop(0, glowColor);
+      rad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Optional rain if noir & ambient enabled
+      if (mood === 'noir' && state.ambientSimEnabled) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 210, 224, 0.22)';
+        ctx.lineWidth = 1.2 * (w / 540);
+        for (const r of RAIN_DROPS) {
+          const rx = (r.x / 100) * w;
+          const ry = ((r.y + globalTime * r.speed) % 100) / 100 * (h * 0.75);
+          ctx.globalAlpha = r.alpha;
+          ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 2, ry + r.len * (w / 540)); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      const scale = w / 540;
+      // Storyboard Prompt Card
+      const cardX = w * 0.08, cardY = h * 0.27, cardW = w * 0.84, cardH = h * 0.30;
+      ctx.fillStyle = 'rgba(9, 14, 24, 0.62)';
+      ctx.strokeStyle = mood === 'cartoon' ? 'rgba(251,191,36,0.45)' : 'rgba(45,212,191,0.38)';
+      ctx.lineWidth = 1.8 * scale;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 16 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Scene badge
+      ctx.fillStyle = mood === 'cartoon' ? '#fbbf24' : '#2dd4bf';
+      ctx.font = `600 ${Math.round(13 * scale)}px "JetBrains Mono", "Noto Sans Thai", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('STORYBOARD PREVIEW', w / 2, cardY + 30 * scale);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `700 ${Math.round(20 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+      ctx.fillText(clip.name, w / 2, cardY + 64 * scale);
+
+      // Prompt snippet wrapped cleanly
+      const promptText = (clip.prompt || 'อัปโหลดคลิปวิดีโอหรือรูปภาพ Storyboard สำหรับฉากนี้').trim();
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+      ctx.font = `400 ${Math.round(13 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+      const pLines = wrapThaiText(ctx, promptText, cardW - 44 * scale).slice(0, 5);
+      pLines.forEach((ln, idx) => {
+        ctx.fillText(ln, w / 2, cardY + 106 * scale + idx * 22 * scale);
+      });
+
+      // Helper footer
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+      ctx.font = `500 ${Math.round(12 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+      ctx.fillText('อัปโหลดวิดีโอจริงหรือรูปภาพได้ที่แท็บ Storyboard', w / 2, h * 0.94);
+    }
+
+    function drawSimulatedNoirCRT(ctx, w, h, clip, localTime, globalTime) {
+      drawGenericStoryboardCanvas(ctx, w, h, clip, localTime, globalTime);
+      const scale = w / 540;
+      const lines = clip.simLines || [];
+      if (!lines.length) return;
+      const mx = w * 0.11, my = h * 0.28, mw = w * 0.78, mh = h * 0.24;
+      ctx.fillStyle = '#071319';
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 14 * scale); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5eead4';
+      ctx.font = `600 ${Math.round(17 * scale)}px "JetBrains Mono", "Noto Sans Thai", monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const gap = 28 * scale;
+      const sy = my + mh / 2 - ((lines.length - 1) * gap) / 2;
+      lines.forEach((ln, i) => ctx.fillText(ln, w / 2, sy + i * gap));
+    }
+
+    function renderFrame(ctx, w, h, t, drawGuides = true) {
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+      const clipsDur = getClipsDuration();
+      const active = getClipAtTime(t);
+
+      if (active) {
+        const { clip, localTime } = active;
+        const cg = clip.color || { brightness: 100, contrast: 100, saturation: 100, tealTint: 0 };
+
+        ctx.save();
+        ctx.filter = `brightness(${cg.brightness}%) contrast(${cg.contrast}%) saturate(${cg.saturation}%)`;
+        if (clip.videoEl && clip.videoEl.readyState >= 2) {
+          const vw = clip.videoEl.videoWidth || 1080, vh = clip.videoEl.videoHeight || 1920;
+          const sc = Math.max(w / vw, h / vh);
+          ctx.drawImage(clip.videoEl, (w - vw * sc) / 2, (h - vh * sc) / 2, vw * sc, vh * sc);
+        } else if (clip.imageEl && clip.imageEl.complete && clip.imageEl.naturalWidth > 0) {
+          // Smooth Ken Burns slow zoom on uploaded storyboard image!
+          const prog = Math.min(1, localTime / Math.max(1, Number(clip.duration)));
+          const zoom = 1.0 + prog * 0.08;
+          const iw = clip.imageEl.naturalWidth, ih = clip.imageEl.naturalHeight;
+          const sc = Math.max(w / iw, h / ih) * zoom;
+          ctx.drawImage(clip.imageEl, (w - iw * sc) / 2, (h - ih * sc) / 2, iw * sc, ih * sc);
+        } else if (clip.simType && clip.simType.startsWith('crt_')) {
+          drawSimulatedNoirCRT(ctx, w, h, clip, localTime, t);
+        } else {
+          drawGenericStoryboardCanvas(ctx, w, h, clip, localTime, t);
+        }
+        ctx.restore();
+
+        if (cg.tealTint > 0) {
+          ctx.fillStyle = `rgba(12, 48, 62, ${cg.tealTint / 100 * 0.72})`;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // Opening Title Card
+        if (state.intro.enabled && t < (Number(state.intro.duration) || 3)) {
+          const dur = Number(state.intro.duration) || 3;
+          let alpha = 1;
+          if (t < 0.4) alpha = t / 0.4;
+          else if (t > dur - 0.5) alpha = Math.max(0, (dur - t) / 0.5);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const scale = w / 540;
+          ctx.font = `600 ${Math.round(16 * scale)}px "JetBrains Mono", "Noto Sans Thai", monospace`;
+          const textW = ctx.measureText(state.intro.text).width;
+          const px = 18 * scale, py = 10 * scale;
+          ctx.fillStyle = 'rgba(7, 13, 22, 0.74)';
+          ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+          ctx.lineWidth = 1.2 * scale;
+          ctx.beginPath();
+          ctx.roundRect(w / 2 - textW / 2 - px, h * 0.14 - 14 * scale, textW + px * 2, 28 * scale + py * 0.8, 8 * scale);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e2f5f2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(state.intro.text, w / 2, h * 0.14 + 4 * scale);
+          ctx.restore();
+        }
+      } else if (state.outro.enabled) {
+        const outroT = t - clipsDur;
+        const alpha = Math.min(1, outroT / 0.4);
+        ctx.fillStyle = '#05080f';
+        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const scale = w / 540;
+        ctx.fillStyle = '#2dd4bf';
+        ctx.font = `600 ${Math.round(13 * scale)}px "JetBrains Mono", "Noto Sans Thai", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(state.seriesTitle || '', w / 2, h * 0.44);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `700 ${Math.round(24 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+        wrapThaiText(ctx, state.outro.title, w * 0.82).forEach((ln, i) => ctx.fillText(ln, w / 2, h * 0.495 + i * 34 * scale));
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = `500 ${Math.round(15 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+        ctx.fillText(state.outro.subtitle || '', w / 2, h * 0.58);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#05080f';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Active Thai Subtitle
+      const activeSub = state.subtitles.find(s => t >= s.start && t <= s.end);
+      if (activeSub && activeSub.text.trim()) {
+        const scale = w / 540;
+        const fSize = Math.round((state.subStyle.fontSize || 27) * scale);
+        const lineH = fSize * 1.42;
+        const maxW = w * 0.82;
+        const ch = getChar(activeSub.speaker);
+
+        ctx.save();
+        ctx.font = `600 ${fSize}px "Noto Sans Thai", "Inter", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const lines = wrapThaiText(ctx, activeSub.text, maxW);
+        const blockH = lines.length * lineH;
+        const bottomPx = h * ((state.subStyle.bottomOffsetPct || 25) / 100);
+        const centerY = h - bottomPx - blockH / 2;
+        const widest = Math.max(...lines.map(l => ctx.measureText(l).width), 60);
+        const padX = 16 * scale, padY = 9 * scale;
+
+        if (state.subStyle.bgOpacity > 0) {
+          ctx.fillStyle = `rgba(5, 9, 16, ${state.subStyle.bgOpacity})`;
+          ctx.beginPath();
+          ctx.roundRect(w / 2 - widest / 2 - padX, centerY - blockH / 2 - padY, widest + padX * 2, blockH + padY * 2, 10 * scale);
+          ctx.fill();
+        }
+        if (state.subStyle.showSpeaker && activeSub.speaker) {
+          ctx.font = `600 ${Math.round(12 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+          ctx.fillStyle = ch.color;
+          ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 6 * scale;
+          ctx.fillText(ch.label, w / 2, centerY - blockH / 2 - padY - 12 * scale);
+        }
+        ctx.font = `600 ${fSize}px "Noto Sans Thai", "Inter", sans-serif`;
+        ctx.lineWidth = 4 * scale; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 4 * scale;
+        lines.forEach((ln, idx) => {
+          const ly = centerY - blockH / 2 + idx * lineH + lineH / 2;
+          ctx.strokeText(ln, w / 2, ly); ctx.fillText(ln, w / 2, ly);
+        });
+        ctx.restore();
+      }
+
+      // Safe Zone Overlay
+      if (drawGuides && state.showSafeZone) {
+        const scale = w / 540;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+        ctx.lineWidth = 1.5 * scale;
+        ctx.setLineDash([6 * scale, 5 * scale]);
+        const botH = h * 0.20;
+        ctx.fillRect(0, h - botH, w, botH); ctx.strokeRect(1, h - botH, w - 2, botH - 1);
+        const rightW = w * 0.15;
+        ctx.fillRect(w - rightW, h * 0.42, rightW, h * 0.38); ctx.strokeRect(w - rightW, h * 0.42, rightW - 1, h * 0.38);
+        ctx.fillRect(0, 0, w, h * 0.09);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(254, 205, 211, 0.92)';
+        ctx.font = `600 ${Math.round(12 * scale)}px "Noto Sans Thai", "Inter", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('โซนปุ่มด้านล่าง TikTok / Reels / Shorts (อย่าวางซับทับ)', w / 2, h - botH / 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function syncVideoElementsToTime(t, playing) {
+      const active = getClipAtTime(t);
+      state.clips.forEach(c => {
+        if (!c.videoEl) return;
+        const isCurrent = active && active.clip.id === c.id;
+        if (isCurrent) {
+          c.videoEl.muted = isMuted || (state.ambientVol === 0);
+          const duckFactor = (state.autoDuck && isAnyVoiceActive(t)) ? 0.65 : 1;
+          c.videoEl.volume = Math.max(0, Math.min(1, state.ambientVol * duckFactor));
+          c.videoEl.playbackRate = playbackSpeed;
+          const targetT = Math.min(Math.max(0, active.localTime), Math.max(0, (c.videoEl.duration || 999) - 0.05));
+          if (Math.abs(c.videoEl.currentTime - targetT) > 0.25) {
+            try { c.videoEl.currentTime = targetT; } catch (e) {}
+          }
+          if (playing && c.videoEl.paused) c.videoEl.play().catch(() => {});
+          else if (!playing && !c.videoEl.paused) c.videoEl.pause();
+        } else if (!c.videoEl.paused) c.videoEl.pause();
+      });
+    }
+
+    function updateHUD() {
+      const total = getTotalDuration();
+      document.getElementById('headerProjectName').textContent = `${state.seriesTitle || 'โปรเจกต์ใหม่'} • ${state.title || ''}`;
+      document.getElementById('timeCurrent').textContent = fmtTime(currentTime);
+      document.getElementById('timeTotal').textContent = fmtTime(total);
+      const active = getClipAtTime(currentTime);
+      document.getElementById('badgeSceneLabel').textContent = active ? active.clip.name : 'หน้าจบตอน (End Card)';
+      const pxPerSec = Number(document.getElementById('timelineZoom').value) || 32;
+      document.getElementById('tlPlayhead').style.left = `${currentTime * pxPerSec}px`;
+
+      if (ambientGainNode && audioCtx) {
+        const hasRealVid = active && active.clip.videoEl;
+        const duckFactor = (state.autoDuck && isAnyVoiceActive(currentTime)) ? 0.45 : 1;
+        const target = (!isPlaying || isMuted || !state.ambientSimEnabled || hasRealVid) ? 0 : (state.ambientVol * 0.3 * duckFactor);
+        ambientGainNode.gain.setTargetAtTime(target, audioCtx.currentTime, 0.08);
+      }
+    }
+
+    function tick(ts) {
+      if (!isPlaying) return;
+      if (lastFrameTs === null) lastFrameTs = ts;
+      const dt = Math.min(0.1, (ts - lastFrameTs) / 1000) * playbackSpeed;
+      lastFrameTs = ts;
+      const prevT = currentTime;
+      currentTime += dt;
+      const total = getTotalDuration();
+
+      for (const vo of state.voiceovers) {
+        if (!triggeredVoiceIds.has(vo.id) && prevT <= vo.start + 0.08 && currentTime >= vo.start) {
+          triggeredVoiceIds.add(vo.id);
+          playVoiceCue(vo, Math.max(0, currentTime - vo.start));
+        }
+      }
+      if (currentTime >= total) {
+        currentTime = total;
+        renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+        updateHUD();
+        if (!isExporting) pausePlayback();
+        return;
+      }
+      syncVideoElementsToTime(currentTime, true);
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      updateHUD();
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function startPlayback() {
+      const total = getTotalDuration();
+      if (currentTime >= total - 0.05) currentTime = 0;
+      isPlaying = true; lastFrameTs = null;
+      triggeredVoiceIds.clear();
+      for (const vo of state.voiceovers) {
+        if (vo.start < currentTime - 0.15) triggeredVoiceIds.add(vo.id);
+      }
+      ensureAudioContext(); startAmbientRain();
+      syncVideoElementsToTime(currentTime, true);
+      document.getElementById('btnPlayPause').innerHTML = '<i data-lucide="pause" class="w-4 h-4 fill-current"></i>';
+      lucide.createIcons();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function pausePlayback() {
+      isPlaying = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      stopAllActiveVO();
+      syncVideoElementsToTime(currentTime, false);
+      if (ambientGainNode && audioCtx) ambientGainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+      document.getElementById('btnPlayPause').innerHTML = '<i data-lucide="play" class="w-4 h-4 fill-current"></i>';
+      lucide.createIcons();
+    }
+
+    function seekTo(t) {
+      const total = getTotalDuration();
+      currentTime = Math.max(0, Math.min(total, t));
+      triggeredVoiceIds.clear();
+      for (const vo of state.voiceovers) {
+        if (vo.start < currentTime - 0.05) triggeredVoiceIds.add(vo.id);
+      }
+      stopAllActiveVO();
+      syncVideoElementsToTime(currentTime, isPlaying);
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      updateHUD();
+    }
+
+    // =========================================================================
+    // UI RENDERERS
+    // =========================================================================
+    function renderCharactersUI() {
+      const wrap = document.getElementById('characterList');
+      const entries = Object.entries(state.characters);
+      document.getElementById('charCount').textContent = entries.length;
+      wrap.innerHTML = '';
+
+      entries.forEach(([key, ch]) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 bg-[#0d1420] border border-[#23324a] rounded-lg px-2 py-1.5 text-[11px]';
+        row.innerHTML = `
+          <input data-f="color" type="color" value="${ch.color}" class="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0" />
+          <input data-f="label" type="text" value="${escapeAttr(ch.label)}" class="flex-1 min-w-0 bg-transparent text-slate-100 outline-none border-b border-transparent focus:border-teal-400" />
+          <span class="text-[10px] text-slate-500 shrink-0">โทน</span>
+          <input data-f="pitch" type="number" step="0.05" min="0.5" max="1.8" value="${Number(ch.pitch || 1).toFixed(2)}" class="w-12 bg-[#162030] border border-[#273854] rounded px-1 py-0.5 text-[10px] text-slate-200 font-mono-num text-center" />
+          ${entries.length > 1 ? '<button data-act="del" class="text-slate-500 hover:text-rose-400 p-0.5"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>' : ''}
+        `;
+        row.addEventListener('change', (e) => {
+          const f = e.target.dataset.f;
+          if (f === 'color') { ch.color = e.target.value; ch.bg = hexToRgba(ch.color, 0.22); }
+          else if (f === 'label') ch.label = e.target.value.trim() || ch.label;
+          else if (f === 'pitch') ch.pitch = Math.max(0.5, Math.min(1.8, Number(e.target.value) || 1));
+          renderVoiceUI(); renderSubsUI(); renderTimeline();
+          renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+        });
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('button[data-act="del"]')) {
+            delete state.characters[key];
+            const fallback = Object.keys(state.characters)[0];
+            state.voiceovers.forEach(v => { if (v.speaker === key) v.speaker = fallback; });
+            state.subtitles.forEach(s => { if (s.speaker === key) s.speaker = fallback; });
+            refreshAll();
+          }
+        });
+        wrap.appendChild(row);
+      });
+      lucide.createIcons();
+    }
+
+    function renderStoryboardCardsUI() {
+      const wrap = document.getElementById('storyboardCardList');
+      document.getElementById('sbSceneCount').textContent = state.clips.length;
+      wrap.innerHTML = '';
+
+      state.clips.forEach((clip, idx) => {
+        const startT = getClipStart(clip.id);
+        const mediaBadge = clip.videoUrl
+          ? '<span class="px-1.5 py-0.5 rounded text-[9px] bg-teal-500/20 text-teal-300 border border-teal-400/30">วิดีโอจริง</span>'
+          : (clip.imageUrl
+            ? '<span class="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-400/30">รูป Storyboard</span>'
+            : '<span class="px-1.5 py-0.5 rounded text-[9px] bg-slate-700/60 text-slate-300">Prompt</span>');
+
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-xl border space-y-2 transition ${clip.id === selectedClipId ? 'bg-[#172538] border-teal-400/50' : 'bg-[#0e1522] border-[#223047]'}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono-num bg-[#0b101a] text-teal-300 border border-[#24344d] shrink-0">#${idx + 1}</span>
+              <input data-f="name" type="text" value="${escapeAttr(clip.name)}" class="flex-1 min-w-0 bg-transparent text-xs font-medium text-slate-100 outline-none border-b border-transparent focus:border-teal-400" />
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${mediaBadge}
+              <button data-act="jump" class="w-6 h-6 rounded hover:bg-[#22314a] text-slate-400 hover:text-teal-300 flex items-center justify-center" title="ดูฉากนี้"><i data-lucide="play" class="w-3 h-3"></i></button>
+              <button data-act="del" class="w-6 h-6 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center" title="ลบฉาก"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+            </div>
+          </div>
+
+          <textarea data-f="prompt" rows="2" placeholder="Prompt สำหรับเจนภาพ/วิดีโอฉากนี้..." class="w-full px-2 py-1.5 rounded-lg bg-[#0b121e] border border-[#23324a] text-[11px] text-slate-200 outline-none focus:border-teal-400 resize-y leading-snug">${escapeHtml(clip.prompt || '')}</textarea>
+
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+            <span class="font-mono-num text-slate-400">${fmtTime(startT)} – ${fmtTime(startT + Number(clip.duration))} (${Number(clip.duration).toFixed(1)}s)</span>
+            <div class="flex items-center gap-1">
+              <button data-act="copyPrompt" class="px-2 py-1 rounded bg-[#182538] hover:bg-[#22344f] border border-[#2c4263] text-slate-200 flex items-center gap-1" title="คัดลอก Prompt">
+                <i data-lucide="copy" class="w-3 h-3"></i> คัดลอก
+              </button>
+              <label class="cursor-pointer px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 flex items-center gap-1" title="ใส่รูป Storyboard">
+                <i data-lucide="image" class="w-3 h-3"></i> รูป
+                <input data-f="imgFile" type="file" accept="image/*" class="hidden" />
+              </label>
+              <label class="cursor-pointer px-2 py-1 rounded bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-200 flex items-center gap-1" title="อัปโหลดคลิปวิดีโอสำหรับฉากนี้">
+                <i data-lucide="video" class="w-3 h-3"></i> คลิป
+                <input data-f="vidFile" type="file" accept="video/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('input', (e) => {
+          const f = e.target.dataset.f;
+          if (f === 'name') {
+            clip.name = e.target.value;
+            renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+            renderTimeline();
+          } else if (f === 'prompt') {
+            clip.prompt = e.target.value;
+            renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+          }
+        });
+        card.addEventListener('change', (e) => {
+          const f = e.target.dataset.f;
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          if (f === 'vidFile') {
+            const url = URL.createObjectURL(file);
+            const vid = document.createElement('video');
+            vid.src = url; vid.playsInline = true; vid.preload = 'auto';
+            clip.videoUrl = url; clip.videoEl = vid;
+            vid.addEventListener('loadedmetadata', () => {
+              if (vid.duration && isFinite(vid.duration)) clip.duration = Number(vid.duration.toFixed(1));
+              refreshAll();
+            });
+            selectedClipId = clip.id;
+            refreshAll();
+            showToast(`ใส่คลิปวิดีโอใน ${clip.name} แล้ว`);
+          } else if (f === 'imgFile') {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+              clip.imageUrl = url; clip.imageEl = img;
+              clip.videoUrl = null; clip.videoEl = null;
+              selectedClipId = clip.id;
+              refreshAll();
+              showToast(`ใส่รูป Storyboard ใน ${clip.name} แล้ว`);
+            };
+            img.src = url;
+          }
+        });
+        card.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (!btn) return;
+          const act = btn.dataset.act;
+          if (act === 'jump') {
+            selectedClipId = clip.id;
+            seekTo(getClipStart(clip.id) + 0.05);
+            renderStoryboardCardsUI(); renderClipsUI();
+          } else if (act === 'del' && state.clips.length > 1) {
+            state.clips.splice(idx, 1);
+            refreshAll();
+            showToast('ลบฉากแล้ว');
+          } else if (act === 'copyPrompt') {
+            const txt = clip.prompt || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).catch(() => fallbackCopy(txt));
+            } else fallbackCopy(txt);
+            showToast('คัดลอก Prompt แล้ว!');
+          }
+        });
+        wrap.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+
+    function renderClipsUI() {
+      const list = document.getElementById('clipList');
+      list.innerHTML = '';
+      if (!state.clips.find(c => c.id === selectedClipId) && state.clips.length) selectedClipId = state.clips[0].id;
+
+      state.clips.forEach((clip, idx) => {
+        const isSel = clip.id === selectedClipId;
+        const startT = getClipStart(clip.id);
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+          isSel ? 'bg-[#172538] border-teal-400/60' : 'bg-[#0e1522] border-[#212f46] hover:border-[#304565]'
+        }`;
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono-num bg-[#0b101a] text-teal-300 border border-[#24344d]">#${idx + 1}</span>
+              <span class="text-xs font-medium text-slate-100 truncate">${escapeHtml(clip.name)}</span>
+              ${clip.videoUrl ? '<span class="px-1.5 py-0.5 rounded text-[9px] bg-teal-500/20 text-teal-300">วิดีโอ</span>' : (clip.imageUrl ? '<span class="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300">รูป</span>' : '<span class="px-1.5 py-0.5 rounded text-[9px] bg-slate-700/60 text-slate-300">จำลอง</span>')}
+            </div>
+            <div class="text-[10px] text-slate-400 font-mono-num mt-1">${fmtTime(startT)} – ${fmtTime(startT + Number(clip.duration))} (${Number(clip.duration).toFixed(1)}s)</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-act="up" class="w-6 h-6 rounded hover:bg-[#22314a] text-slate-400 hover:text-white flex items-center justify-center"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+            <button data-act="down" class="w-6 h-6 rounded hover:bg-[#22314a] text-slate-400 hover:text-white flex items-center justify-center"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+            <button data-act="del" class="w-6 h-6 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        `;
+        card.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (btn) {
+            e.stopPropagation();
+            const act = btn.dataset.act;
+            if (act === 'up' && idx > 0) { [state.clips[idx - 1], state.clips[idx]] = [state.clips[idx], state.clips[idx - 1]]; refreshAll(); }
+            else if (act === 'down' && idx < state.clips.length - 1) { [state.clips[idx + 1], state.clips[idx]] = [state.clips[idx], state.clips[idx + 1]]; refreshAll(); }
+            else if (act === 'del' && state.clips.length > 1) { state.clips.splice(idx, 1); refreshAll(); showToast('ลบฉากเรียบร้อย'); }
+            return;
+          }
+          selectedClipId = clip.id;
+          seekTo(getClipStart(clip.id) + 0.05);
+          renderClipsUI(); syncColorGradingBox();
+        });
+        list.appendChild(card);
+      });
+      syncColorGradingBox();
+      lucide.createIcons();
+    }
+
+    function syncColorGradingBox() {
+      const clip = state.clips.find(c => c.id === selectedClipId);
+      if (!clip) return;
+      document.getElementById('selectedClipName').textContent = clip.name;
+      const cg = clip.color;
+      document.getElementById('cgBrightness').value = cg.brightness;
+      document.getElementById('cgBrightnessVal').textContent = cg.brightness + '%';
+      document.getElementById('cgContrast').value = cg.contrast;
+      document.getElementById('cgContrastVal').textContent = cg.contrast + '%';
+      document.getElementById('cgSaturation').value = cg.saturation;
+      document.getElementById('cgSaturationVal').textContent = cg.saturation + '%';
+      document.getElementById('cgTealTint').value = cg.tealTint;
+      document.getElementById('cgTealTintVal').textContent = cg.tealTint + '%';
+      document.getElementById('cgDuration').value = clip.duration;
+      document.getElementById('cgDurationVal').textContent = Number(clip.duration).toFixed(1) + 's';
+    }
+
+    function renderVoiceUI() {
+      const list = document.getElementById('voiceList');
+      document.getElementById('voiceCount').textContent = state.voiceovers.length;
+      list.innerHTML = '';
+
+      const sorted = [...state.voiceovers].sort((a, b) => a.start - b.start);
+      sorted.forEach(vo => {
+        const ch = getChar(vo.speaker);
+        const isRec = activeRecVoiceId === vo.id;
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-xl bg-[#0e1522] border border-[#223047] space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <select data-field="speaker" class="bg-[#162030] border border-[#293954] rounded-md px-2 py-1 text-[11px] font-medium outline-none" style="color:${ch.color}">
+              ${Object.entries(state.characters).map(([k, v]) => `<option value="${k}" ${vo.speaker === k ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+            </select>
+            <div class="flex items-center gap-1 font-mono-num text-[11px]">
+              <input data-field="start" type="number" step="0.1" min="0" value="${Number(vo.start).toFixed(1)}" class="w-14 bg-[#162030] border border-[#293954] rounded px-1.5 py-0.5 text-slate-200 text-center" />
+              <span class="text-slate-500">s /</span>
+              <input data-field="duration" type="number" step="0.1" min="0.3" value="${Number(vo.duration).toFixed(1)}" class="w-12 bg-[#162030] border border-[#293954] rounded px-1.5 py-0.5 text-amber-300 text-center" />
+              <button data-act="del" class="w-6 h-6 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center ml-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+
+          <input data-field="text" type="text" value="${escapeAttr(vo.text)}" placeholder="บทพูด..." class="w-full bg-[#131b2b] border border-[#24344d] rounded-lg px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-teal-400" />
+
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <select data-field="fx" class="bg-[#162030] border border-[#293954] rounded-md px-2 py-1 text-[11px] text-amber-300 outline-none">
+              ${Object.entries(FX_LABELS).map(([k, v]) => `<option value="${k}" ${vo.fx === k ? 'selected' : ''}>FX: ${v}</option>`).join('')}
+            </select>
+            <div class="flex items-center gap-1">
+              <button data-act="preview" class="px-2 py-1 rounded bg-[#182538] hover:bg-[#22344f] border border-[#2c4263] text-[11px] text-teal-300 flex items-center gap-1"><i data-lucide="play" class="w-3 h-3"></i> ฟัง</button>
+              <button data-act="record" class="px-2 py-1 rounded ${isRec ? 'bg-rose-500 text-white recording-pulse' : 'bg-[#182538] hover:bg-[#22344f] border border-[#2c4263] text-rose-300'} text-[11px] flex items-center gap-1"><i data-lucide="mic" class="w-3 h-3"></i> ${isRec ? 'หยุด' : 'อัด'}</button>
+              <label class="cursor-pointer px-2 py-1 rounded bg-[#182538] hover:bg-[#22344f] border border-[#2c4263] text-[11px] text-slate-200 flex items-center gap-1"><i data-lucide="upload" class="w-3 h-3"></i> ${vo.audioBuffer ? 'เปลี่ยน' : 'ไฟล์'}<input data-field="audioFile" type="file" accept="audio/*" class="hidden" /></label>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] text-slate-400">
+            <span class="${vo.audioBuffer ? 'text-teal-300' : 'text-slate-500'}">${vo.audioBuffer ? '✓ ไฟล์เสียงจริง (' + vo.audioBuffer.duration.toFixed(1) + 's)' : 'โหมดพรีวิว TTS'}</span>
+            <div class="flex items-center gap-1.5">
+              <span>ดัง</span>
+              <input data-field="volume" type="range" min="0" max="150" value="${Math.round((vo.volume || 1) * 100)}" class="w-16" />
+              <span class="font-mono-num w-7 text-right">${Math.round((vo.volume || 1) * 100)}%</span>
+            </div>
+          </div>
+        `;
+        card.addEventListener('change', async (e) => {
+          const el = e.target, field = el.dataset.field;
+          if (!field) return;
+          if (field === 'audioFile' && el.files && el.files[0]) { await loadAudioFileIntoCue(vo, el.files[0]); return; }
+          if (field === 'start' || field === 'duration') { vo[field] = Math.max(field === 'duration' ? 0.3 : 0, Number(el.value) || 0); renderTimeline(); }
+          else { vo[field] = el.value; renderVoiceUI(); renderTimeline(); }
+        });
+        card.addEventListener('input', (e) => {
+          const el = e.target;
+          if (el.dataset.field === 'text') vo.text = el.value;
+          if (el.dataset.field === 'volume') { vo.volume = Number(el.value) / 100; el.nextElementSibling.textContent = el.value + '%'; }
+        });
+        card.addEventListener('click', (e) => {
+          const btn = e.target.closest('button'); if (!btn) return;
+          if (btn.dataset.act === 'del') { state.voiceovers = state.voiceovers.filter(x => x.id !== vo.id); refreshAll(); }
+          else if (btn.dataset.act === 'preview') { stopAllActiveVO(); playVoiceCue(vo, 0); showToast(`กำลังเล่น: ${getChar(vo.speaker).label}`); }
+          else if (btn.dataset.act === 'record') toggleRecordForCue(vo);
+        });
+        list.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    async function loadAudioFileIntoCue(vo, file) {
+      try {
+        const ctx = ensureAudioContext();
+        const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+        vo.audioBuffer = decoded; vo.audioUrl = URL.createObjectURL(file);
+        vo.duration = Number(decoded.duration.toFixed(1));
+        renderVoiceUI(); renderTimeline();
+        showToast(`นำเข้าเสียง "${file.name}" เรียบร้อย`);
+      } catch (err) { showToast('ไม่สามารถถอดรหัสไฟล์เสียงนี้ได้', 'err'); }
+    }
+
+    async function toggleRecordForCue(vo) {
+      if (activeRecVoiceId === vo.id && mediaRecorderRec) { mediaRecorderRec.stop(); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showToast('เบราว์เซอร์นี้ไม่รองรับการอัดไมโครโฟน', 'err'); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recChunks = []; mediaRecorderRec = new MediaRecorder(stream); activeRecVoiceId = vo.id; renderVoiceUI();
+        mediaRecorderRec.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+        mediaRecorderRec.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(recChunks, { type: 'audio/webm' });
+          try {
+            const decoded = await ensureAudioContext().decodeAudioData(await blob.arrayBuffer());
+            vo.audioBuffer = decoded; vo.duration = Math.max(0.4, Number(decoded.duration.toFixed(1)));
+            showToast('บันทึกเสียงพากย์เสร็จแล้ว!');
+          } catch (e) { showToast('ถอดรหัสเสียงที่อัดไม่สำเร็จ', 'err'); }
+          activeRecVoiceId = null; mediaRecorderRec = null; renderVoiceUI(); renderTimeline();
+        };
+        mediaRecorderRec.start(); showToast('กำลังอัดเสียง... กด "หยุด" เมื่อพูดจบ');
+      } catch (err) { activeRecVoiceId = null; showToast('ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน', 'warn'); renderVoiceUI(); }
+    }
+
+    function renderSubsUI() {
+      const list = document.getElementById('subList');
+      document.getElementById('subCount').textContent = state.subtitles.length;
+      list.innerHTML = '';
+
+      [...state.subtitles].sort((a, b) => a.start - b.start).forEach(sub => {
+        const ch = getChar(sub.speaker);
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-xl bg-[#0e1522] border border-[#223047] space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <select data-field="speaker" class="bg-[#162030] border border-[#293954] rounded-md px-2 py-1 text-[11px] font-medium outline-none" style="color:${ch.color}">
+              ${Object.entries(state.characters).map(([k, v]) => `<option value="${k}" ${sub.speaker === k ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+            </select>
+            <div class="flex items-center gap-1 font-mono-num text-[11px]">
+              <input data-field="start" type="number" step="0.1" min="0" value="${Number(sub.start).toFixed(1)}" class="w-14 bg-[#162030] border border-[#293954] rounded px-1.5 py-0.5 text-slate-200 text-center" />
+              <span class="text-slate-500">→</span>
+              <input data-field="end" type="number" step="0.1" min="0.2" value="${Number(sub.end).toFixed(1)}" class="w-14 bg-[#162030] border border-[#293954] rounded px-1.5 py-0.5 text-sky-300 text-center" />
+              <button data-act="jump" class="w-6 h-6 rounded hover:bg-[#1f2e45] text-slate-400 hover:text-teal-300 flex items-center justify-center"><i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i></button>
+              <button data-act="del" class="w-6 h-6 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+          <textarea data-field="text" rows="2" class="w-full bg-[#131b2b] border border-[#24344d] rounded-lg px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-teal-400 resize-none">${escapeHtml(sub.text)}</textarea>
+        `;
+        card.addEventListener('change', (e) => {
+          const el = e.target, field = el.dataset.field;
+          if (field === 'start' || field === 'end') {
+            sub[field] = Math.max(0, Number(el.value) || 0);
+            if (sub.end <= sub.start) sub.end = Number((sub.start + 0.5).toFixed(1));
+            renderTimeline(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+          } else if (field === 'speaker') {
+            sub.speaker = el.value; renderSubsUI(); renderTimeline();
+            renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+          }
+        });
+        card.addEventListener('input', (e) => {
+          if (e.target.dataset.field === 'text') { sub.text = e.target.value; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); renderTimeline(); }
+        });
+        card.addEventListener('click', (e) => {
+          const btn = e.target.closest('button'); if (!btn) return;
+          if (btn.dataset.act === 'del') { state.subtitles = state.subtitles.filter(x => x.id !== sub.id); refreshAll(); }
+          else if (btn.dataset.act === 'jump') seekTo(sub.start + 0.05);
+        });
+        list.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    function renderTimeline() {
+      const total = getTotalDuration();
+      const pxPerSec = Number(document.getElementById('timelineZoom').value) || 32;
+      document.getElementById('timelineCanvasWrap').style.width = `${Math.max(600, (total + 2) * pxPerSec)}px`;
+
+      const ruler = document.getElementById('tlRuler'); ruler.innerHTML = '';
+      const step = pxPerSec >= 30 ? 2 : 5;
+      for (let s = 0; s <= Math.ceil(total + 1); s += step) {
+        const tick = document.createElement('div');
+        tick.className = 'absolute top-0 bottom-0 border-l border-[#24324a] pl-1 text-[9px] font-mono-num text-slate-500 flex items-center';
+        tick.style.left = `${s * pxPerSec}px`;
+        tick.textContent = fmtTime(s).replace('.0', '');
+        ruler.appendChild(tick);
+      }
+
+      const vTrack = document.getElementById('tlVideoTrack'); vTrack.innerHTML = '';
+      let acc = 0;
+      state.clips.forEach((c, idx) => {
+        const d = Number(c.duration) || 0;
+        const b = document.createElement('div');
+        b.className = `absolute top-1 bottom-1 rounded-md px-2 text-[10px] font-medium flex items-center truncate border transition ${
+          c.id === selectedClipId ? 'bg-teal-500/30 border-teal-300 text-teal-100' : 'bg-[#172638] border-[#283f5e] text-slate-300 hover:bg-[#1f324a]'
+        }`;
+        b.style.left = `${acc * pxPerSec + 1}px`; b.style.width = `${Math.max(18, d * pxPerSec - 2)}px`;
+        b.textContent = `#${idx + 1} ${c.name}`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); selectedClipId = c.id; renderClipsUI(); renderStoryboardCardsUI(); renderTimeline(); seekTo(getClipStart(c.id) + 0.05); });
+        vTrack.appendChild(b); acc += d;
+      });
+      if (state.outro.enabled) {
+        const ob = document.createElement('div');
+        ob.className = 'absolute top-1 bottom-1 rounded-md px-1.5 text-[9px] flex items-center truncate bg-amber-500/20 border border-amber-400/50 text-amber-200';
+        ob.style.left = `${acc * pxPerSec + 1}px`; ob.style.width = `${Math.max(20, (Number(state.outro.duration) || 1.5) * pxPerSec - 2)}px`;
+        ob.textContent = 'End'; vTrack.appendChild(ob);
+      }
+
+      const voTrack = document.getElementById('tlVoiceTrack'); voTrack.innerHTML = '';
+      state.voiceovers.forEach(vo => {
+        const ch = getChar(vo.speaker);
+        const b = document.createElement('div');
+        b.className = 'absolute top-1 bottom-1 rounded-md px-1.5 text-[10px] flex items-center truncate border';
+        b.style.left = `${vo.start * pxPerSec}px`; b.style.width = `${Math.max(22, Number(vo.duration) * pxPerSec)}px`;
+        b.style.backgroundColor = ch.bg; b.style.borderColor = ch.color; b.style.color = '#f8fafc';
+        b.textContent = (vo.fx === 'tape' ? '📼 ' : '') + vo.text;
+        b.addEventListener('click', (e) => { e.stopPropagation(); switchTab('voice'); seekTo(vo.start + 0.05); });
+        voTrack.appendChild(b);
+      });
+
+      const sTrack = document.getElementById('tlSubTrack'); sTrack.innerHTML = '';
+      state.subtitles.forEach(sub => {
+        const b = document.createElement('div');
+        b.className = 'absolute top-1 bottom-1 rounded-md px-1.5 text-[10px] flex items-center truncate bg-sky-500/20 border border-sky-400/50 text-sky-100';
+        b.style.left = `${sub.start * pxPerSec}px`; b.style.width = `${Math.max(20, (sub.end - sub.start) * pxPerSec)}px`;
+        b.textContent = sub.text;
+        b.addEventListener('click', (e) => { e.stopPropagation(); switchTab('subs'); seekTo(sub.start + 0.05); });
+        sTrack.appendChild(b);
+      });
+      updateHUD();
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('inputSeriesTitle').value = state.seriesTitle || '';
+      document.getElementById('inputEpisodeTitle').value = state.title || '';
+      document.getElementById('selectMoodTheme').value = state.moodTheme || 'minimal';
+      document.getElementById('optShowIntro').checked = state.intro.enabled;
+      document.getElementById('inputIntroText').value = state.intro.text;
+      document.getElementById('inputIntroDur').value = state.intro.duration;
+      document.getElementById('optShowOutro').checked = state.outro.enabled;
+      document.getElementById('inputOutroTitle').value = state.outro.title;
+      document.getElementById('inputOutroSub').value = state.outro.subtitle;
+      document.getElementById('inputOutroDur').value = state.outro.duration;
+      document.getElementById('ambientVol').value = Math.round(state.ambientVol * 100);
+      document.getElementById('ambientVolVal').textContent = Math.round(state.ambientVol * 100) + '%';
+      document.getElementById('optAutoDuck').checked = state.autoDuck;
+      document.getElementById('subBottomOffset').value = state.subStyle.bottomOffsetPct;
+      document.getElementById('subBottomOffsetVal').textContent = state.subStyle.bottomOffsetPct + '%';
+      document.getElementById('subFontSize').value = state.subStyle.fontSize;
+      document.getElementById('subFontSizeVal').textContent = state.subStyle.fontSize + 'px';
+      document.getElementById('subBgOpacity').value = Math.round(state.subStyle.bgOpacity * 100);
+      document.getElementById('subBgOpacityVal').textContent = Math.round(state.subStyle.bgOpacity * 100) + '%';
+      document.getElementById('optSubShowSpeaker').checked = state.subStyle.showSpeaker;
+
+      const ambBtn = document.getElementById('btnToggleAmbient');
+      ambBtn.classList.toggle('border-teal-500/40', !!state.ambientSimEnabled);
+      ambBtn.classList.toggle('bg-teal-500/10', !!state.ambientSimEnabled);
+      ambBtn.classList.toggle('text-teal-300', !!state.ambientSimEnabled);
+    }
+
+    function refreshAll() {
+      syncInputsFromState();
+      renderCharactersUI();
+      renderStoryboardCardsUI();
+      renderClipsUI();
+      renderVoiceUI();
+      renderSubsUI();
+      renderTimeline();
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      updateHUD();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle('border-teal-400', active);
+        b.classList.toggle('text-teal-300', active);
+        b.classList.toggle('bg-[#111824]', active);
+        b.classList.toggle('border-transparent', !active);
+        b.classList.toggle('text-slate-400', !active);
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `panel-${tab}`));
+    }
+
+    function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function escapeAttr(str) { return escapeHtml(str).replace(/"/g, '&quot;'); }
+
+    function downloadTextFile(content, filename, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportSRT() {
+      const sorted = [...state.subtitles].sort((a, b) => a.start - b.start);
+      const lines = sorted.map((s, i) => `${i + 1}\n${fmtSRTTime(s.start)} --> ${fmtSRTTime(s.end)}\n${s.text}\n`);
+      downloadTextFile(lines.join('\n'), 'Story_Subtitles.srt', 'text/plain;charset=utf-8');
+      showToast('ส่งออกไฟล์ซับไตเติล .SRT แล้ว');
+    }
+
+    function importSRT(text) {
+      const blocks = text.replace(/\r/g, '').trim().split(/\n\s*\n/);
+      const parsed = [];
+      const fallbackChar = Object.keys(state.characters)[0] || 'narrator';
+      for (const blk of blocks) {
+        const lines = blk.split('\n').filter(Boolean);
+        const timeIdx = lines.findIndex(l => l.includes('-->'));
+        if (timeIdx === -1) continue;
+        const [a, b] = lines[timeIdx].split('-->');
+        const txt = lines.slice(timeIdx + 1).join('\n').trim();
+        if (txt) parsed.push({ id: uid('s'), speaker: fallbackChar, text: txt, start: parseSRTTime(a), end: parseSRTTime(b) });
+      }
+      if (parsed.length) { state.subtitles = parsed; refreshAll(); showToast(`นำเข้าซับไตเติล ${parsed.length} บรรทัดแล้ว`); }
+      else showToast('ไม่พบรูปแบบ SRT ที่ถูกต้อง', 'warn');
+    }
+
+    function syncSubtitlesFromVoiceovers() {
+      state.subtitles = state.voiceovers.map(vo => ({
+        id: uid('s'), speaker: vo.speaker, text: vo.text,
+        start: Number(vo.start.toFixed(1)),
+        end: Number((Number(vo.start) + Number(vo.duration)).toFixed(1))
+      }));
+      renderSubsUI(); renderTimeline();
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      showToast('ซิงค์ซับไตเติลให้ตรงกับคิวเสียงพากย์เรียบร้อยแล้ว');
+    }
+
+    // =========================================================================
+    // VIDEO EXPORT
+    // =========================================================================
+    async function runVideoExport() {
+      if (isExporting) return;
+      const [ew, eh] = document.getElementById('exportRes').value.split('x').map(Number);
+      const filename = (document.getElementById('exportFilename').value || 'AI_Story_Final.webm').trim();
+
+      const expCanvas = document.createElement('canvas'); expCanvas.width = ew; expCanvas.height = eh;
+      const expCtx = expCanvas.getContext('2d');
+      const ctx = ensureAudioContext();
+      exportDest = ctx.createMediaStreamDestination();
+      const canvasStream = expCanvas.captureStream(30);
+      if (ambientGainNode) ambientGainNode.connect(exportDest);
+      const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...exportDest.stream.getAudioTracks()]);
+
+      let mime = 'video/webm;codecs=vp9,opus';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8,opus';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+
+      const chunks = [];
+      const mr = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: ew >= 1080 ? 5500000 : 3000000 });
+      mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+      isExporting = true; pausePlayback(); currentTime = 0; triggeredVoiceIds.clear();
+      document.getElementById('exportProgressBox').classList.remove('hidden');
+      document.getElementById('btnStartExport').disabled = true;
+      document.getElementById('btnStartExport').classList.add('opacity-50');
+
+      const total = getTotalDuration(); startAmbientRain(); playbackSpeed = 1; mr.start(250);
+      let lastT = performance.now();
+      await new Promise((resolve) => {
+        function stepExport(now) {
+          if (!isExporting) { resolve(); return; }
+          const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+          const prev = currentTime; currentTime += dt;
+          for (const vo of state.voiceovers) {
+            if (!triggeredVoiceIds.has(vo.id) && prev <= vo.start + 0.08 && currentTime >= vo.start) {
+              triggeredVoiceIds.add(vo.id); playVoiceCue(vo, 0);
+            }
+          }
+          syncVideoElementsToTime(currentTime, true);
+          renderFrame(expCtx, ew, eh, Math.min(currentTime, total), false);
+          renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, Math.min(currentTime, total), true);
+          const pct = Math.min(100, Math.round((currentTime / total) * 100));
+          document.getElementById('exportProgressBar').style.width = pct + '%';
+          document.getElementById('exportPercent').textContent = pct + '%';
+          document.getElementById('exportStatusText').textContent = `กำลังเรนเดอร์ ${fmtTime(Math.min(currentTime, total))} / ${fmtTime(total)}`;
+          updateHUD();
+          if (currentTime >= total) { resolve(); return; }
+          requestAnimationFrame(stepExport);
+        }
+        requestAnimationFrame(stepExport);
+      });
+
+      mr.onstop = () => {
+        if (ambientGainNode && exportDest) { try { ambientGainNode.disconnect(exportDest); } catch (e) {} }
+        exportDest = null; isExporting = false; stopAllActiveVO(); syncVideoElementsToTime(0, false);
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url;
+        a.download = filename.endsWith('.webm') ? filename : filename + '.webm';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        document.getElementById('btnStartExport').disabled = false;
+        document.getElementById('btnStartExport').classList.remove('opacity-50');
+        document.getElementById('exportModal').classList.add('hidden');
+        document.getElementById('exportModal').classList.remove('flex');
+        document.getElementById('exportProgressBox').classList.add('hidden');
+        showToast('ส่งออกวิดีโอเสร็จเรียบร้อย!');
+      };
+      try { mr.stop(); } catch (e) { isExporting = false; }
+    }
+
+    // =========================================================================
+    // EVENT WIRING
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('btnPlayPause').addEventListener('click', () => { if (isPlaying) pausePlayback(); else startPlayback(); });
+    document.getElementById('btnStop').addEventListener('click', () => { pausePlayback(); seekTo(0); });
+    document.getElementById('btnSkipStart').addEventListener('click', () => seekTo(0));
+    document.getElementById('btnToggleMute').addEventListener('click', () => {
+      isMuted = !isMuted;
+      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(isMuted ? 0 : 1, audioCtx.currentTime, 0.03);
+      document.getElementById('btnToggleMute').innerHTML = `<i data-lucide="${isMuted ? 'volume-x' : 'volume-2'}" class="w-4 h-4 ${isMuted ? 'text-rose-400' : ''}"></i>`;
+      lucide.createIcons();
+    });
+    document.getElementById('selectSpeed').addEventListener('change', (e) => { playbackSpeed = Number(e.target.value) || 1; });
+
+    document.getElementById('btnToggleSafeZone').addEventListener('click', (e) => {
+      state.showSafeZone = !state.showSafeZone;
+      const btn = e.currentTarget;
+      btn.classList.toggle('border-rose-400/50', state.showSafeZone);
+      btn.classList.toggle('bg-rose-500/15', state.showSafeZone);
+      btn.classList.toggle('text-rose-200', state.showSafeZone);
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+    });
+
+    document.getElementById('btnToggleAmbient').addEventListener('click', (e) => {
+      state.ambientSimEnabled = !state.ambientSimEnabled;
+      const btn = e.currentTarget;
+      btn.classList.toggle('border-teal-500/40', state.ambientSimEnabled);
+      btn.classList.toggle('bg-teal-500/10', state.ambientSimEnabled);
+      btn.classList.toggle('text-teal-300', state.ambientSimEnabled);
+      if (!state.ambientSimEnabled) stopAmbientRain(); else if (isPlaying) startAmbientRain();
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+    });
+
+    // Storyboard tab wiring
+    document.getElementById('inputSeriesTitle').addEventListener('input', (e) => { state.seriesTitle = e.target.value; updateHUD(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputEpisodeTitle').addEventListener('input', (e) => { state.title = e.target.value; updateHUD(); });
+    document.getElementById('selectMoodTheme').addEventListener('change', (e) => { state.moodTheme = e.target.value; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('btnInsertSamplePrompt').addEventListener('click', () => {
+      document.getElementById('inputStoryboardRaw').value = `ฉากที่ 1 (00:00-00:05) — เช้าวันใหม่ในร้านกาแฟ
+Prompt: Vertical 9:16 warm cinematic cafe morning, barista pouring latte art.
+บาริสต้า: “รับกาแฟร้อนหรือเย็นดีครับเช้านี้”
+
+ฉากที่ 2 (00:05-00:11) — ลูกค้าประจำ
+Prompt: Smiling young woman sitting near sunny window holding iced coffee.
+ลูกค้า: “เหมือนเดิมค่ะ อเมริกาโน่ไม่หวาน”
+
+ฉากที่ 3 (00:11-00:17) — จดหมายลึกลับ
+Prompt: Close-up of a folded cream envelope left beside the coffee cup.
+ผู้บรรยาย: “แต่เช้านี้… มีบางอย่างถูกทิ้งไว้บนโต๊ะ”`;
+    });
+    document.getElementById('btnParseStoryboard').addEventListener('click', () => parseStoryboardText(document.getElementById('inputStoryboardRaw').value));
+    document.getElementById('btnSyncSubsFromVO').addEventListener('click', syncSubtitlesFromVoiceovers);
+    document.getElementById('btnSyncSubsBtn2').addEventListener('click', syncSubtitlesFromVoiceovers);
+
+    document.getElementById('btnAddCharacter').addEventListener('click', () => {
+      const idx = Object.keys(state.characters).length + 1;
+      const color = PALETTE[(idx - 1) % PALETTE.length];
+      state.characters[uid('ch')] = { label: `ตัวละคร ${idx}`, color, pitch: 1.0, rate: 0.98, bg: hexToRgba(color, 0.22) };
+      renderCharactersUI(); renderVoiceUI(); renderSubsUI();
+    });
+
+    document.getElementById('btnAddEmptyScene').addEventListener('click', () => {
+      const c = {
+        id: uid('c'), name: `ฉากที่ ${state.clips.length + 1}`, duration: 6.0,
+        prompt: '', videoUrl: null, videoEl: null, imageUrl: null, imageEl: null, simType: 'generic',
+        color: { brightness: 100, contrast: 105, saturation: 100, tealTint: 0 }
+      };
+      state.clips.push(c); selectedClipId = c.id; refreshAll();
+    });
+
+    document.getElementById('btnAutoSequenceVO').addEventListener('click', () => {
+      let cur = 0.5;
+      state.voiceovers.sort((a, b) => a.start - b.start).forEach(vo => {
+        vo.start = Number(cur.toFixed(1));
+        cur += Number(vo.duration) + 0.4;
+      });
+      renderVoiceUI(); renderTimeline();
+      showToast('เรียงคิวเสียงพากย์ต่อเนื่องอัตโนมัติแล้ว');
+    });
+
+    // Bulk video upload
+    document.getElementById('inputVideoUpload').addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []); if (!files.length) return;
+      files.forEach(file => {
+        const url = URL.createObjectURL(file);
+        const vid = document.createElement('video'); vid.src = url; vid.playsInline = true; vid.preload = 'auto';
+        const clip = {
+          id: uid('c'), name: file.name.replace(/\.[^/.]+$/, ''), duration: 6.0, prompt: '',
+          videoUrl: url, videoEl: vid, imageUrl: null, imageEl: null, simType: 'generic',
+          color: { brightness: 98, contrast: 106, saturation: 98, tealTint: 0 }
+        };
+        vid.addEventListener('loadedmetadata', () => {
+          if (vid.duration && isFinite(vid.duration)) { clip.duration = Number(vid.duration.toFixed(1)); refreshAll(); }
+        });
+        state.clips.push(clip); selectedClipId = clip.id;
+      });
+      refreshAll(); showToast(`เพิ่มคลิปวิดีโอ ${files.length} ไฟล์แล้ว`); e.target.value = '';
+    });
+
+    // Color grading sliders
+    [['cgBrightness', 'brightness', '%'], ['cgContrast', 'contrast', '%'], ['cgSaturation', 'saturation', '%'], ['cgTealTint', 'tealTint', '%']].forEach(([id, key, unit]) => {
+      document.getElementById(id).addEventListener('input', (e) => {
+        const clip = state.clips.find(c => c.id === selectedClipId); if (!clip) return;
+        clip.color[key] = Number(e.target.value);
+        document.getElementById(id + 'Val').textContent = e.target.value + unit;
+        renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      });
+    });
+    document.getElementById('cgDuration').addEventListener('input', (e) => {
+      const clip = state.clips.find(c => c.id === selectedClipId); if (!clip) return;
+      clip.duration = Number(e.target.value);
+      document.getElementById('cgDurationVal').textContent = Number(e.target.value).toFixed(1) + 's';
+      renderTimeline(); renderClipsUI(); renderStoryboardCardsUI();
+    });
+    document.querySelectorAll('.color-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const clip = state.clips.find(c => c.id === selectedClipId); if (!clip) return;
+        const p = btn.dataset.preset;
+        clip.color = p === 'noir' ? { brightness: 95, contrast: 112, saturation: 88, tealTint: 22 }
+          : (p === 'match5' ? { brightness: 80, contrast: 118, saturation: 76, tealTint: 34 } : { brightness: 100, contrast: 100, saturation: 100, tealTint: 0 });
+        syncColorGradingBox(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      });
+    });
+    document.getElementById('btnResetColor').addEventListener('click', () => {
+      const clip = state.clips.find(c => c.id === selectedClipId); if (!clip) return;
+      clip.color = { brightness: 100, contrast: 100, saturation: 100, tealTint: 0 };
+      syncColorGradingBox(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+    });
+    document.getElementById('btnApplyColorAll').addEventListener('click', () => {
+      const src = state.clips.find(c => c.id === selectedClipId); if (!src) return;
+      state.clips.forEach(c => { c.color = { ...src.color }; });
+      renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+      showToast('นำโทนสีนี้ไปใช้กับทุกฉากแล้ว');
+    });
+
+    // Intro/Outro
+    document.getElementById('optShowIntro').addEventListener('change', (e) => { state.intro.enabled = e.target.checked; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputIntroText').addEventListener('input', (e) => { state.intro.text = e.target.value; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputIntroDur').addEventListener('change', (e) => { state.intro.duration = Math.max(0.5, Number(e.target.value) || 3); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('optShowOutro').addEventListener('change', (e) => { state.outro.enabled = e.target.checked; renderTimeline(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputOutroTitle').addEventListener('input', (e) => { state.outro.title = e.target.value; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputOutroSub').addEventListener('input', (e) => { state.outro.subtitle = e.target.value; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('inputOutroDur').addEventListener('change', (e) => { state.outro.duration = Math.max(0.5, Number(e.target.value) || 1.5); renderTimeline(); });
+
+    // Ambient Ducking
+    document.getElementById('ambientVol').addEventListener('input', (e) => { state.ambientVol = Number(e.target.value) / 100; document.getElementById('ambientVolVal').textContent = e.target.value + '%'; });
+    document.getElementById('optAutoDuck').addEventListener('change', (e) => { state.autoDuck = e.target.checked; });
+
+    // Add Voiceover & Subtitle
+    document.getElementById('btnAddVoice').addEventListener('click', () => {
+      const sp = Object.keys(state.characters)[0] || 'narrator';
+      state.voiceovers.push({ id: uid('v'), speaker: sp, text: 'บทพูดใหม่...', start: Number(currentTime.toFixed(1)), duration: 2.0, volume: 1.0, fx: 'clean', audioUrl: null, audioBuffer: null, trimStart: 0 });
+      renderVoiceUI(); renderTimeline();
+    });
+    document.getElementById('btnAddSub').addEventListener('click', () => {
+      const sp = Object.keys(state.characters)[0] || 'narrator';
+      const s = Number(currentTime.toFixed(1));
+      state.subtitles.push({ id: uid('s'), speaker: sp, text: 'ข้อความซับไตเติลใหม่', start: s, end: Number((s + 2.0).toFixed(1)) });
+      renderSubsUI(); renderTimeline(); renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true);
+    });
+
+    // Sub styling
+    document.getElementById('subBottomOffset').addEventListener('input', (e) => { state.subStyle.bottomOffsetPct = Number(e.target.value); document.getElementById('subBottomOffsetVal').textContent = e.target.value + '%'; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('subFontSize').addEventListener('input', (e) => { state.subStyle.fontSize = Number(e.target.value); document.getElementById('subFontSizeVal').textContent = e.target.value + 'px'; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('subBgOpacity').addEventListener('input', (e) => { state.subStyle.bgOpacity = Number(e.target.value) / 100; document.getElementById('subBgOpacityVal').textContent = e.target.value + '%'; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+    document.getElementById('optSubShowSpeaker').addEventListener('change', (e) => { state.subStyle.showSpeaker = e.target.checked; renderFrame(previewCtx, previewCanvas.width, previewCanvas.height, currentTime, true); });
+
+    // Timeline scrub
+    document.getElementById('timelineCanvasWrap').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const pxPerSec = Number(document.getElementById('timelineZoom').value) || 32;
+      seekTo((e.clientX - rect.left) / pxPerSec);
+    });
+    document.getElementById('timelineZoom').addEventListener('input', renderTimeline);
+
+    // Header actions & Template Modal
+    document.getElementById('btnLoadPreset').addEventListener('click', () => {
+      document.getElementById('templateModal').classList.remove('hidden');
+      document.getElementById('templateModal').classList.add('flex');
+    });
+    document.getElementById('btnCloseTemplate').addEventListener('click', () => {
+      document.getElementById('templateModal').classList.add('hidden');
+      document.getElementById('templateModal').classList.remove('flex');
+    });
+    document.querySelectorAll('.tpl-choice').forEach(btn => {
+      btn.addEventListener('click', () => {
+        pausePlayback();
+        const t = btn.dataset.tpl;
+        if (t === 'blank') state = createBlankPreset();
+        else if (t === 'cartoon') state = createCartoonPreset();
+        else if (t === 'ep2') state = createEP2Preset();
+        else state = createEP1Preset();
+        selectedClipId = state.clips[0].id; currentTime = 0;
+        refreshAll();
+        document.getElementById('templateModal').classList.add('hidden');
+        document.getElementById('templateModal').classList.remove('flex');
+        showToast(`โหลดโปรเจกต์ "${state.seriesTitle}" แล้ว`);
+      });
+    });
+
+    document.getElementById('btnExportSRT').addEventListener('click', exportSRT);
+    document.getElementById('inputImportSRT').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      importSRT(await f.text()); e.target.value = '';
+    });
+
+    // Export Modal
+    document.getElementById('btnOpenExport').addEventListener('click', () => {
+      pausePlayback();
+      document.getElementById('exportFilename').value = `${(state.seriesTitle || 'AI_Story').replace(/\s+/g, '_')}_Final.webm`;
+      document.getElementById('exportModal').classList.remove('hidden');
+      document.getElementById('exportModal').classList.add('flex');
+    });
+    ['btnCloseExport', 'btnCancelExport'].forEach(id => {
+      document.getElementById(id).addEventListener('click', () => {
+        if (isExporting) { isExporting = false; return; }
+        document.getElementById('exportModal').classList.add('hidden');
+        document.getElementById('exportModal').classList.remove('flex');
+      });
+    });
+    document.getElementById('btnStartExport').addEventListener('click', runVideoExport);
+
+    // Project IO Modal
+    document.getElementById('btnProjectIO').addEventListener('click', () => {
+      document.getElementById('projectModal').classList.remove('hidden');
+      document.getElementById('projectModal').classList.add('flex');
+    });
+    document.getElementById('btnCloseProject').addEventListener('click', () => {
+      document.getElementById('projectModal').classList.add('hidden');
+      document.getElementById('projectModal').classList.remove('flex');
+    });
+    document.getElementById('btnDownloadJSON').addEventListener('click', () => {
+      const clean = {
+        ...state,
+        clips: state.clips.map(({ videoEl, videoUrl, imageEl, imageUrl, ...rest }) => rest),
+        voiceovers: state.voiceovers.map(({ audioBuffer, audioUrl, ...rest }) => rest)
+      };
+      downloadTextFile(JSON.stringify(clean, null, 2), `${(state.seriesTitle || 'AI_Story').replace(/\s+/g, '_')}.json`, 'application/json');
+      showToast('บันทึกไฟล์โปรเจกต์ JSON แล้ว');
+    });
+    document.getElementById('inputImportJSON').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try {
+        const obj = JSON.parse(await f.text());
+        if (Array.isArray(obj.clips) && obj.clips.length) {
+          state = {
+            ...createBlankPreset(), ...obj,
+            clips: obj.clips.map(c => ({ ...c, videoEl: null, videoUrl: null, imageEl: null, imageUrl: null })),
+            voiceovers: (obj.voiceovers || []).map(v => ({ ...v, audioBuffer: null, audioUrl: null }))
+          };
+          selectedClipId = state.clips[0].id; currentTime = 0;
+          refreshAll();
+          document.getElementById('projectModal').classList.add('hidden');
+          document.getElementById('projectModal').classList.remove('flex');
+          showToast('เปิดโปรเจกต์เรียบร้อยแล้ว');
+        }
+      } catch (err) { showToast('ไฟล์โปรเจกต์ไม่ถูกต้อง', 'err'); }
+      e.target.value = '';
+    });
+    document.getElementById('btnLoadEP1Sample').addEventListener('click', () => {
+      pausePlayback(); state = createEP1Preset(); selectedClipId = state.clips[0].id; currentTime = 24.4;
+      refreshAll();
+      document.getElementById('projectModal').classList.add('hidden');
+      document.getElementById('projectModal').classList.remove('flex');
+      showToast('โหลดตัวอย่างตอนที่ 1 (พร้อมเสียงเทปแม่ 300–3400Hz)');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.code === 'Space') { e.preventDefault(); if (isPlaying) pausePlayback(); else startPlayback(); }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshAll();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
